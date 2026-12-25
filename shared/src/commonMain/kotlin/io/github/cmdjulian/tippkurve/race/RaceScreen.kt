@@ -1,0 +1,493 @@
+package io.github.cmdjulian.tippkurve.race
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.cmdjulian.tippkurve.analytics.playerColors
+import io.github.cmdjulian.tippkurve.home.HomeState
+import io.github.cmdjulian.tippkurve.home.Panel
+import io.github.cmdjulian.tippkurve.home.isMe
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class RaceMode(val title: String, val explanation: String) {
+    Minute("Spielminute", "Alle Spiele übereinandergelegt: So stünde es, wenn überall in dieser Minute Schluss wäre."),
+    Time("Verlauf", "Der Spieltag, wie er wirklich ablief, vom ersten Anpfiff bis zum letzten Abpfiff."),
+    Season("Saison", "Alle Spieltage zusammen: So stünde es, wenn jedes Spiel in dieser Minute geendet hätte, ohne Bonus."),
+}
+
+private const val LIVE_REFRESH_MILLIS = 60_000L
+
+/** Shows how everybody's points moved with every goal of the matchday. */
+@Composable
+internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: RaceLoader, onDismiss: () -> Unit) {
+    val community = state.community ?: return
+    var mode by remember { mutableStateOf(RaceMode.Minute) }
+    var day by remember { mutableStateOf<RaceMatchday?>(null) }
+    var seasonDays by remember { mutableStateOf<List<RaceMatchday>?>(null) }
+    var loadedMatchdays by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    val matchdays = remember(state.seasonOverview) {
+        state.seasonOverview?.players?.flatMap { it.pointsByMatchday.keys }?.distinct()?.sorted()
+            ?: (1..overview.matchday).toList()
+    }
+
+    LaunchedEffect(attempt) {
+        failed = !attempt { day = loader.matchday(community.slug, state.season, overview) }
+        while (state.season == null && day?.matches?.any { !it.finished } == true) {
+            delay(LIVE_REFRESH_MILLIS)
+            // A failed update keeps the last curve, the next one follows in a minute.
+            attempt { day = loader.liveMatchday(community.slug, overview.matchday) }
+        }
+    }
+    LaunchedEffect(mode, attempt) {
+        if (mode == RaceMode.Season && seasonDays == null) {
+            failed = !attempt { seasonDays = loader.season(community.slug, state.season, matchdays) { loadedMatchdays = it } }
+        }
+    }
+    val race = remember(mode, day, seasonDays) {
+        when (mode) {
+            RaceMode.Minute -> day?.let(::minuteRace)
+            RaceMode.Time -> day?.let(::timeRace)
+            RaceMode.Season -> seasonDays?.let(::seasonRace)
+        }
+    }
+    val loaded = if (mode == RaceMode.Season) seasonDays != null else day != null
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Punktekurve", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                            if (race?.live == true) LiveBadge()
+                        }
+                        Text(
+                            if (mode == RaceMode.Season) state.season?.name ?: "Aktuelle Saison" else overview.label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onDismiss) { Text("Schließen") }
+                }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RaceMode.entries.forEach { 
+                        FilterChip(
+                            selected = it == mode,
+                            onClick = { mode = it },
+                            label = { Text(it.title) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        )
+                    }
+                }
+                when {
+                    race != null -> RaceContent(race, mode, me = race.players.indexOfFirst { state.isMe(it.id, it.name) })
+
+                    failed && !loaded -> Notice("Die Kurve konnte nicht geladen werden.") { attempt++ }
+
+                    !loaded && mode == RaceMode.Season -> Notice("Spieltag ${loadedMatchdays + 1} von ${matchdays.size} wird geladen …")
+
+                    !loaded -> Notice("Tore werden geladen …")
+
+                    else -> Notice("Für diese Spiele gibt es keine Torminuten, oder die Punkteregel eurer Runde lässt sich nicht nachrechnen.")
+                }
+            }
+        }
+    }
+}
+
+private suspend fun attempt(block: suspend () -> Unit): Boolean = try {
+    block()
+    true
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    false
+}
+
+@Composable
+internal fun LiveBadge() {
+    Text(
+        "LIVE",
+        Modifier.background(MaterialTheme.colorScheme.primary, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
+        color = MaterialTheme.colorScheme.onPrimary,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Black,
+    )
+}
+
+@Composable
+private fun Notice(text: String, onRetry: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, textAlign = TextAlign.Center)
+        if (onRetry != null) TextButton(onClick = onRetry) { Text("Erneut versuchen") }
+    }
+}
+
+private const val MAX_COLORED_PLAYERS = 6
+private const val MAX_LISTED_PLAYERS = 10
+private const val SWEEP_MILLIS = 3500
+
+@Composable
+private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
+    val scheme = MaterialTheme.colorScheme
+    val insights = remember(race) { insights(race) }
+    val scope = rememberCoroutineScope()
+    val cursor = remember(mode) { Animatable(0f) }
+    suspend fun sweep() {
+        cursor.snapTo(0f)
+        cursor.animateTo(race.end, tween(SWEEP_MILLIS, easing = LinearEasing))
+    }
+    // Only on opening, a live update must not restart the animation.
+    LaunchedEffect(mode) { sweep() }
+
+    val colors = remember(race, me, scheme) {
+        val finals = race.steps.last().points
+        val others = race.players.indices.filter { it != me }
+        val highlighted = if (race.players.size <= MAX_COLORED_PLAYERS) {
+            others
+        } else {
+            // In large groups only the winner and the highest peak stand out.
+            listOf(finals.indexOf(finals.max()), insights.peaks.indexOf(insights.peaks.max())).distinct().filter { it != me }
+        }
+        // Sorted, so that everybody keeps their color in all three views.
+        highlighted.sortedBy { race.players[it].id }.mapIndexed { index, player -> player to playerColors[index % playerColors.size] }.toMap() +
+            (if (me >= 0) mapOf(me to scheme.primary) else emptyMap())
+    }
+    val step = race.stepAt(cursor.value)
+    val order = step.points.indices.sortedByDescending { step.points[it] }
+    val listed = order.filterIndexed { index, player -> index < MAX_LISTED_PLAYERS || player == me }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Panel {
+                Text(mode.explanation, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(step.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    TextButton(onClick = { scope.launch { sweep() } }) { Text("▶ Abspielen") }
+                }
+                RaceChart(race, colors, me, cursor.value) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.end)) } }
+                Text("Wische über die Kurve.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                listed.forEach { player ->
+                    Standing(race, step, player, isMe = player == me, color = colors[player] ?: scheme.onSurfaceVariant)
+                }
+            }
+        }
+        item { InsightPanel(race, insights, mode, me) { x -> scope.launch { cursor.animateTo(x, tween(400)) } } }
+        if (race.untimed.isNotEmpty()) {
+            item {
+                Text(
+                    if (race.untimed.size > 3) {
+                        "${race.untimed.size} Spiele haben keine vollständigen Tordaten und zählen nur mit ihren Endpunkten."
+                    } else {
+                        "Ohne vollständige Tordaten, zählt nur mit den Endpunkten: ${race.untimed.joinToString()}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        val goals = race.steps.zipWithNext().filter { (_, next) -> next.events.isNotEmpty() }
+        if (goals.isNotEmpty()) {
+            item { Text("Tore und was sie bewegt haben", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            items(goals) { (before, goal) ->
+                GoalPanel(race, before, goal, me) { scope.launch { cursor.animateTo(goal.x, tween(400)) } }
+            }
+        }
+        item {
+            Text(
+                "Tordaten: OpenLigaDB.de, von Freiwilligen gepflegt",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Standing(race: Race, step: RaceStep, player: Int, isMe: Boolean, color: Color) {
+    val scheme = MaterialTheme.colorScheme
+    val points = step.points[player]
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("${1 + step.points.count { it > points }}.", Modifier.width(34.dp), color = scheme.onSurfaceVariant)
+        Box(Modifier.size(9.dp).background(color, CircleShape))
+        Text(
+            race.players[player].name,
+            Modifier.weight(1f).padding(start = 8.dp),
+            color = if (isMe) scheme.primary else scheme.onSurface,
+            fontWeight = if (isMe) FontWeight.Black else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        step.wins?.let {
+            Text(if (it[player] == 1) "1 Tagessieg" else "${it[player]} Tagessiege", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+        }
+        Text("$points", Modifier.width(52.dp), fontWeight = FontWeight.Black, textAlign = TextAlign.End)
+    }
+}
+
+private val gain = Color(0xFF7ED99A)
+private val loss = Color(0xFFFF8A80)
+
+private fun signed(change: Int) = if (change > 0) "▲ +$change" else if (change < 0) "▼ −${-change}" else "±0"
+
+@Composable
+private fun changeColor(change: Int) = if (change > 0) gain else if (change < 0) loss else MaterialTheme.colorScheme.onSurfaceVariant
+
+@Composable
+private fun GoalPanel(race: Race, before: RaceStep, goal: RaceStep, me: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val changes = goal.points.zip(before.points) { now, then -> now - then }
+    Panel(Modifier.clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(goal.label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            if (me >= 0) Text(signed(changes[me]), color = changeColor(changes[me]), fontWeight = FontWeight.Black)
+        }
+        goal.events.forEach { Text(it, fontWeight = FontWeight.SemiBold) }
+        val others = race.players.indices.filter { it != me && changes[it] != 0 }
+        if (race.players.size <= MAX_COLORED_PLAYERS && others.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                others.forEach {
+                    Text("${race.players[it].name} ${signed(changes[it])}", style = MaterialTheme.typography.labelMedium, color = changeColor(changes[it]))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightPanel(race: Race, insights: RaceInsights, mode: RaceMode, me: Int, onShow: (Float) -> Unit) {
+    val finals = race.steps.last().points
+    val highest = insights.peaks.max()
+    val names = { players: List<Int> -> players.joinToString(" und ") { if (it == me) "dir" else race.players[it].name } }
+    Panel {
+        Text("Was wäre, wenn", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (me >= 0) {
+            val (best, lead) = insights.bestMoments[me]
+            Insight(
+                title = when {
+                    lead > 0 -> "Dein bester Moment: ${best.label}"
+                    lead == 0 -> "Gleichauf vorn: ${best.label}"
+                    else -> "Am nächsten dran: ${best.label}"
+                },
+                text = when {
+                    lead > 0 -> "Da lagst du ${pointsOf(lead)} vor allen anderen."
+                    lead == 0 -> "Da hattest du ${pointsOf(best.points[me])}, niemand hatte mehr."
+                    else -> "Da hattest du ${pointsOf(-lead)} Rückstand auf Platz 1."
+                },
+            ) { onShow(best.x) }
+            race.leads?.let { leads ->
+                val others = race.players.indices.filter { it != me }.sortedByDescending { leads.led[it] }.take(3)
+                Insight(
+                    title = "An ${leads.led[me]} von ${leads.matchdays} Spieltagen allein vorn",
+                    text = "So oft gab es eine Minute, in der ein Abpfiff dich zum alleinigen Tagessieger gemacht hätte. " +
+                        "Zum Vergleich: ${others.joinToString { "${race.players[it].name} ${leads.led[it]}" }}.",
+                )
+            }
+            if (best.wins != null) {
+                val most = race.decisiveSteps.maxBy { it.wins?.get(me) ?: 0 }
+                Insight(
+                    title = "Meiste Tagessiege ab der Halbzeit: ${most.label}",
+                    text = "${most.wins?.get(me)} hättest du da geholt, am Ende " +
+                        if (most.wins?.get(me) == race.steps.last().wins?.get(me)) "sind es genauso viele." else "waren es ${race.steps.last().wins?.get(me)}.",
+                ) { onShow(most.x) }
+            }
+            val peak = insights.peaks[me]
+            Insight(
+                title = "Dein Höchststand: ${pointsOf(peak)}",
+                text = "${insights.peakSteps[me].label}. " + when {
+                    peak > finals[me] -> "Bis zum Schluss sind davon ${peak - finals[me]} verloren gegangen."
+                    else -> "Den hast du bis zum Schluss gehalten."
+                },
+            ) { onShow(insights.peakSteps[me].x) }
+            Insight(
+                title = "${(insights.leadShare[me] * 100).roundToInt()} % der Zeit vorn",
+                text = if (finals[me] == finals.max()) "Und am Ende auch." else "Am Ende ging der Sieg an ${names(winners(finals))}.",
+            )
+        }
+        if (me < 0 || insights.peaks[me] < highest || insights.peaks.count { it == highest } > 1) {
+            val owners = winners(insights.peaks)
+            Insight(
+                title = "Höchster Stand der Runde: ${pointsOf(highest)}",
+                text = "Erreicht von ${names(owners)}" +
+                    if (mode == RaceMode.Season) "." else ", zuerst: ${owners.map { insights.peakSteps[it] }.minBy(RaceStep::x).label}.",
+            )
+        }
+    }
+}
+
+private fun pointsOf(points: Int) = if (points == 1) "1 Punkt" else "$points Punkte"
+
+private fun winners(points: List<Int>): List<Int> = points.indices.filter { points[it] == points.max() }
+
+@Composable
+private fun Insight(title: String, text: String, onClick: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(vertical = 2.dp)) {
+        Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Float, onScrub: (Float) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val grid = scheme.onSurfaceVariant.copy(alpha = 0.2f)
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant)
+    val maximum = race.steps.maxOf { it.points.max() }.coerceAtLeast(1)
+    // A season's curves only differ a little, so its axis does not have to start at zero.
+    val minimum = race.steps.minOf { it.points.min() }.let { if (it > maximum / 3) it else 0 }
+    val range = (maximum - minimum).coerceAtLeast(1)
+
+    Canvas(
+        Modifier.fillMaxWidth().height(260.dp).pointerInput(race) {
+            fun scrub(x: Float) = onScrub(x / size.width * race.end)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                // Vertical movements stay with the list, so the page still scrolls.
+                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                if (drag != null) {
+                    scrub(drag.position.x)
+                    horizontalDrag(drag.id) {
+                        scrub(it.position.x)
+                        it.consume()
+                    }
+                } else if (currentEvent.changes.none { it.pressed || it.isConsumed }) {
+                    scrub(down.position.x)
+                }
+            }
+        },
+    ) {
+        val top = 10.dp.toPx()
+        val bottom = size.height - 20.dp.toPx()
+        fun x(value: Float) = if (race.end > 0) size.width * value / race.end else 0f
+        fun y(points: Int) = bottom - (bottom - top) * (points - minimum) / range
+
+        listOf(minimum, minimum + range / 2, maximum).distinct().forEach { value ->
+            drawLine(grid, Offset(0f, y(value)), Offset(size.width, y(value)), 1.dp.toPx())
+            // The lowest line has the time labels right below it.
+            if (value != minimum) drawText(measurer.measure("$value", labelStyle), topLeft = Offset(2.dp.toPx(), y(value)))
+        }
+        var labelsEnd = 0f
+        race.ticks.forEach { tick ->
+            val left = x(tick.x)
+            drawLine(grid, Offset(left, top), Offset(left, bottom), 1.dp.toPx())
+            val label = measurer.measure(tick.label, labelStyle)
+            val start = minOf(left, size.width - label.size.width)
+            if (start >= labelsEnd) {
+                drawText(label, topLeft = Offset(start, bottom + 4.dp.toPx()))
+                labelsEnd = start + label.size.width + 8.dp.toPx()
+            }
+        }
+
+        fun curve(player: Int) = Path().apply {
+            race.steps.forEachIndexed { index, step ->
+                if (index == 0) {
+                    moveTo(0f, y(step.points[player]))
+                } else {
+                    lineTo(x(step.x), y(race.steps[index - 1].points[player]))
+                    lineTo(x(step.x), y(step.points[player]))
+                }
+            }
+        }
+        // The own curve is drawn last, on top of all others.
+        val order = race.players.indices.sortedBy { if (it == me) 2 else if (it in colors) 1 else 0 }
+        fun DrawScope.draw(alpha: Float) = order.forEach { player ->
+            val width = if (player == me) 4.dp else if (player in colors) 2.5.dp else 1.dp
+            drawPath(
+                curve(player),
+                (colors[player] ?: scheme.onSurfaceVariant.copy(alpha = 0.3f)).let { it.copy(alpha = it.alpha * alpha) },
+                style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        draw(alpha = 0.18f)
+        clipRect(right = x(cursor) + 1.dp.toPx()) { draw(alpha = 1f) }
+
+        drawLine(
+            scheme.onSurface.copy(alpha = 0.6f),
+            Offset(x(cursor), top),
+            Offset(x(cursor), bottom),
+            1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+        )
+        val now = race.stepAt(cursor)
+        order.filter { it in colors }.forEach { player ->
+            val center = Offset(x(cursor), y(now.points[player]))
+            drawCircle(scheme.surfaceVariant, 7.dp.toPx(), center)
+            drawCircle(colors.getValue(player), 5.dp.toPx(), center)
+        }
+    }
+}

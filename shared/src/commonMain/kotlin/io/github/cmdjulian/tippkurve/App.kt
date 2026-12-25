@@ -1,31 +1,25 @@
 package io.github.cmdjulian.tippkurve
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import io.github.cmdjulian.tippkurve.home.HomeScreen
 import io.github.cmdjulian.tippkurve.login.LoginScreen
 import io.github.cmdjulian.tippkurve.login.WelcomeScreen
 import io.github.cmdjulian.tippkurve.login.checkKicktippSession
@@ -38,6 +32,8 @@ private enum class Screen { Starting, Welcome, Login, Home }
 fun App() {
     TippkurveTheme {
         var screen by rememberSaveable { mutableStateOf(Screen.Starting) }
+        // Gives every login its own state, so nothing from a previous account or session is left over.
+        var loginCount by rememberSaveable { mutableIntStateOf(0) }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
@@ -60,6 +56,7 @@ fun App() {
 
                     Screen.Login -> LoginScreen(
                         onLoggedIn = {
+                            loginCount++
                             screen = Screen.Home
                             scope.launch { snackbarHostState.showSnackbar("Login Successful") }
                         },
@@ -68,24 +65,19 @@ fun App() {
                     )
 
                     Screen.Home -> HomeScreen(
+                        sessionKey = "home-$loginCount",
                         onLogout = { clearKicktippSession { screen = Screen.Welcome } },
+                        onSessionExpired = {
+                            // Without this the stale cookie would count as a successful login right away.
+                            clearKicktippSession {
+                                screen = Screen.Login
+                                scope.launch { snackbarHostState.showSnackbar("Bitte melde dich neu an.") }
+                            }
+                        },
                         modifier = modifier,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HomeScreen(onLogout: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Du bist drin!", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-        Text("Mit Kicktipp verbunden", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = onLogout) { Text("Abmelden") }
     }
 }
