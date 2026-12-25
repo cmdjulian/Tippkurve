@@ -30,6 +30,14 @@ import kotlinx.coroutines.launch
 /** [name] finds the user in archived seasons, where Kicktipp may use another id. */
 internal data class Participant(val id: String, val name: String?)
 
+/** Where a group stands, for choosing between groups. [me] is null until the app knows who the user is there. */
+internal data class CommunitySummary(
+    val matchday: String,
+    val players: Int,
+    val leader: RankingRow?,
+    val me: RankingRow?,
+)
+
 internal data class HomeState(
     val loading: Boolean = true,
     /** True while a refresh the user asked for is running, unlike [loading], which also covers navigation. */
@@ -37,6 +45,8 @@ internal data class HomeState(
     val error: String? = null,
     val sessionExpired: Boolean = false,
     val communities: List<Community> = emptyList(),
+    /** By slug. Filled one after the other while the user chooses a group. */
+    val summaries: Map<String, CommunitySummary> = emptyMap(),
     val community: Community? = null,
     val participant: Participant? = null,
     /** Null is the current season. */
@@ -118,9 +128,10 @@ internal class HomeViewModel(
 
     fun selectCommunity(community: Community?) {
         cancelJobs()
-        mutableState.update { HomeState(loading = community != null, communities = it.communities) }
+        mutableState.update { HomeState(loading = community != null, communities = it.communities, summaries = it.summaries) }
         if (community == null) {
             settings.remove(COMMUNITY_KEY)
+            loadSummaries(state.value.communities)
             return
         }
         settings.putString(COMMUNITY_KEY, community.slug)
@@ -136,6 +147,7 @@ internal class HomeViewModel(
         mutableState.update {
             HomeState(
                 communities = it.communities,
+                summaries = it.summaries,
                 community = community,
                 participant = it.participant,
                 season = season,
@@ -189,7 +201,32 @@ internal class HomeViewModel(
                 val communities = repository.communities()
                 val saved = settings.getStringOrNull(COMMUNITY_KEY)
                 mutableState.update { it.copy(loading = false, communities = communities) }
-                (communities.find { it.slug == saved } ?: communities.singleOrNull())?.let(::selectCommunity)
+                val community = communities.find { it.slug == saved } ?: communities.singleOrNull()
+                if (community != null) selectCommunity(community) else loadSummaries(communities)
+            }
+        }
+    }
+
+    private fun loadSummaries(communities: List<Community>) {
+        backgroundJobs.forEach(Job::cancel)
+        backgroundJobs.clear()
+        loadInBackground({ it }) {
+            communities.forEach { community ->
+                val overview = try {
+                    repository.overview(community.slug, matchday = null, season = null)
+                } catch (e: KicktippException.NotLoggedIn) {
+                    throw e
+                } catch (_: KicktippException) {
+                    return@forEach // The group can still be opened, and shows the error itself.
+                }
+                val myId = settings.getStringOrNull(participantKey(community))
+                val summary = CommunitySummary(
+                    matchday = overview.label,
+                    players = overview.ranking.size,
+                    leader = overview.ranking.firstOrNull(),
+                    me = overview.ranking.find { it.participantId == myId },
+                )
+                mutableState.update { it.copy(summaries = it.summaries + (community.slug to summary)) }
             }
         }
     }

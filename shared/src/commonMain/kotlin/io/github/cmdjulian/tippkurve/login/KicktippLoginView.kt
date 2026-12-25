@@ -6,10 +6,11 @@ import androidx.compose.ui.Modifier
 /**
  * Shows Kicktipp's own login page. The user signs in there directly, including the security check,
  * so the app never reads the password. [onReady] is called once the page is visible, [onError] if it could not be
- * loaded, and [onLoggedIn] once Kicktipp has established a session.
+ * loaded, and [onLoggedIn] once Kicktipp has established a session. [styleScript] runs on every page.
  */
 @Composable
 internal expect fun KicktippLoginView(
+    styleScript: String,
     onReady: () -> Unit,
     onError: () -> Unit,
     onLoggedIn: () -> Unit,

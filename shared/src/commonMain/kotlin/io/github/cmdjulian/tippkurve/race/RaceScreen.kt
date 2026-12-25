@@ -6,12 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
@@ -34,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,20 +48,24 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.github.cmdjulian.tippkurve.analytics.playerColors
+import io.github.cmdjulian.tippkurve.extraColors
 import io.github.cmdjulian.tippkurve.home.HomeState
 import io.github.cmdjulian.tippkurve.home.Panel
+import io.github.cmdjulian.tippkurve.home.cardSpacing
 import io.github.cmdjulian.tippkurve.home.isMe
+import io.github.cmdjulian.tippkurve.home.sidebarBreakpoint
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
+import io.github.cmdjulian.tippkurve.ui.chartPointer
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -132,7 +135,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
                     }
                     TextButton(onClick = onDismiss) { Text("Schließen") }
                 }
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(horizontal = cardSpacing), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RaceMode.entries.forEach { 
                         FilterChip(
                             selected = it == mode,
@@ -210,6 +213,7 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
     // Only on opening, a live update must not restart the animation.
     LaunchedEffect(mode) { sweep() }
 
+    val playerColors = MaterialTheme.extraColors.players
     val colors = remember(race, me, scheme) {
         val finals = race.steps.last().points
         val others = race.players.indices.filter { it != me }
@@ -227,11 +231,7 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
     val order = step.points.indices.sortedByDescending { step.points[it] }
     val listed = order.filterIndexed { index, player -> index < MAX_LISTED_PLAYERS || player == me }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    fun LazyListScope.chart(chartHeight: Dp) {
         item {
             Panel {
                 Text(mode.explanation, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
@@ -239,13 +239,16 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
                     Text(step.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     TextButton(onClick = { scope.launch { sweep() } }) { Text("▶ Abspielen") }
                 }
-                RaceChart(race, colors, me, cursor.value) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.end)) } }
-                Text("Wische über die Kurve.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                RaceChart(race, colors, me, cursor.value, chartHeight) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.end)) } }
+                Text("Fahre mit der Maus über die Kurve oder wische darüber, um jeden Zwischenstand zu sehen.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 listed.forEach { player ->
                     Standing(race, step, player, isMe = player == me, color = colors[player] ?: scheme.onSurfaceVariant)
                 }
             }
         }
+    }
+
+    fun LazyListScope.details() {
         item { InsightPanel(race, insights, mode, me) { x -> scope.launch { cursor.animateTo(x, tween(400)) } } }
         if (race.untimed.isNotEmpty()) {
             item {
@@ -275,6 +278,32 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
             )
         }
     }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= sidebarBreakpoint) {
+            // The standings below the chart should stay visible while scrubbing.
+            val chartHeight = (maxHeight - 250.dp - 32.dp * listed.size).coerceIn(260.dp, 560.dp)
+            Row {
+                RaceColumn(Modifier.weight(3f)) { chart(chartHeight) }
+                RaceColumn(Modifier.weight(2f), start = 0.dp) { details() }
+            }
+        } else {
+            RaceColumn(Modifier) {
+                chart(260.dp)
+                details()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RaceColumn(modifier: Modifier, start: Dp = cardSpacing, content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = start, end = cardSpacing, top = cardSpacing, bottom = cardSpacing),
+        verticalArrangement = Arrangement.spacedBy(cardSpacing),
+        content = content,
+    )
 }
 
 @Composable
@@ -299,13 +328,14 @@ private fun Standing(race: Race, step: RaceStep, player: Int, isMe: Boolean, col
     }
 }
 
-private val gain = Color(0xFF7ED99A)
-private val loss = Color(0xFFFF8A80)
-
 private fun signed(change: Int) = if (change > 0) "▲ +$change" else if (change < 0) "▼ −${-change}" else "±0"
 
 @Composable
-private fun changeColor(change: Int) = if (change > 0) gain else if (change < 0) loss else MaterialTheme.colorScheme.onSurfaceVariant
+private fun changeColor(change: Int) = when {
+    change > 0 -> MaterialTheme.extraColors.gain
+    change < 0 -> MaterialTheme.extraColors.loss
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
 
 @Composable
 private fun GoalPanel(race: Race, before: RaceStep, goal: RaceStep, me: Int, onClick: () -> Unit) {
@@ -402,7 +432,7 @@ private fun Insight(title: String, text: String, onClick: (() -> Unit)? = null) 
 }
 
 @Composable
-private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Float, onScrub: (Float) -> Unit) {
+private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Float, height: Dp, onScrub: (Float) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val grid = scheme.onSurfaceVariant.copy(alpha = 0.2f)
     val measurer = rememberTextMeasurer()
@@ -412,24 +442,10 @@ private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Floa
     val minimum = race.steps.minOf { it.points.min() }.let { if (it > maximum / 3) it else 0 }
     val range = (maximum - minimum).coerceAtLeast(1)
 
+    var width by remember { mutableIntStateOf(1) }
     Canvas(
-        Modifier.fillMaxWidth().height(260.dp).pointerInput(race) {
-            fun scrub(x: Float) = onScrub(x / size.width * race.end)
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                // Vertical movements stay with the list, so the page still scrolls.
-                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                if (drag != null) {
-                    scrub(drag.position.x)
-                    horizontalDrag(drag.id) {
-                        scrub(it.position.x)
-                        it.consume()
-                    }
-                } else if (currentEvent.changes.none { it.pressed || it.isConsumed }) {
-                    scrub(down.position.x)
-                }
-            }
-        },
+        Modifier.fillMaxWidth().height(height).onSizeChanged { width = it.width }
+            .chartPointer(onPoint = { onScrub(it / width * race.end) }),
     ) {
         val top = 10.dp.toPx()
         val bottom = size.height - 20.dp.toPx()

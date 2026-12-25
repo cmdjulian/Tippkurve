@@ -51,6 +51,7 @@ internal fun LoginScreen(onLoggedIn: () -> Unit, onCancel: () -> Unit, modifier:
             if (pageState != PageState.Failed) {
                 key(attempt) {
                     KicktippLoginView(
+                        styleScript = loginPageStyleScript(MaterialTheme.colorScheme),
                         onReady = { if (pageState == PageState.Loading) pageState = PageState.Ready },
                         onError = { pageState = PageState.Failed },
                         onLoggedIn = onLoggedIn,

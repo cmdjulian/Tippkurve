@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.cmdjulian.tippkurve.brandButtonColors
+import io.github.cmdjulian.tippkurve.ui.ThemeButton
 
 @Composable
 internal fun WelcomeScreen(onLogin: () -> Unit, modifier: Modifier = Modifier) {
@@ -37,6 +38,7 @@ internal fun WelcomeScreen(onLogin: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier.padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        ThemeButton(Modifier.align(Alignment.End))
         CurveHero(Modifier.fillMaxWidth().weight(1f).padding(vertical = 32.dp))
         Text("Tippkurve", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(12.dp))
@@ -80,7 +82,7 @@ private fun CurveHero(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         repeat(5) { line ->
             val y = size.height * line / 4
-            drawLine(colors.surfaceVariant, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            drawLine(colors.outlineVariant, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         }
         drawCurve(HeroCurves[0], colors.tertiary.copy(alpha = 0.55f), 3.dp.toPx(), progress.value)
         drawCurve(HeroCurves[1], colors.secondary.copy(alpha = 0.7f), 3.dp.toPx(), progress.value)

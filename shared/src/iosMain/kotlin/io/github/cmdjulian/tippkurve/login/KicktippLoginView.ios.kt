@@ -32,6 +32,7 @@ import platform.darwin.NSObject
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 internal actual fun KicktippLoginView(
+    styleScript: String,
     onReady: () -> Unit,
     onError: () -> Unit,
     onLoggedIn: () -> Unit,
@@ -55,7 +56,7 @@ internal actual fun KicktippLoginView(
             val configuration = WKWebViewConfiguration().apply {
                 userContentController.addUserScript(
                     WKUserScript(
-                        source = LOGIN_PAGE_STYLE_SCRIPT,
+                        source = styleScript,
                         injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentEnd,
                         forMainFrameOnly = true,
                     ),

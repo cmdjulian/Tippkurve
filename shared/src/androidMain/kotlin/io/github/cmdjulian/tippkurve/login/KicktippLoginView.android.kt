@@ -21,12 +21,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 @SuppressLint("SetJavaScriptEnabled") // the login page and its security check require JavaScript
 @Composable
 internal actual fun KicktippLoginView(
+    styleScript: String,
     onReady: () -> Unit,
     onError: () -> Unit,
     onLoggedIn: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier,
 ) {
+    val currentStyleScript by rememberUpdatedState(styleScript)
     val currentOnLoggedIn by rememberUpdatedState(onLoggedIn)
     val currentOnReady by rememberUpdatedState(onReady)
     val currentOnError by rememberUpdatedState(onError)
@@ -43,6 +45,7 @@ internal actual fun KicktippLoginView(
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 webViewClient = LoginWebViewClient(
+                    styleScript = { currentStyleScript },
                     onReady = { currentOnReady() },
                     onError = { currentOnError() },
                     onLoggedIn = { currentOnLoggedIn() },
@@ -60,6 +63,7 @@ internal actual fun KicktippLoginView(
 }
 
 private class LoginWebViewClient(
+    private val styleScript: () -> String,
     private val onReady: () -> Unit,
     private val onError: () -> Unit,
     private val onLoggedIn: () -> Unit,
@@ -70,7 +74,7 @@ private class LoginWebViewClient(
         request.isForMainFrame && !(request.url.scheme == "https" && isKicktippHost(request.url.host))
 
     override fun onPageCommitVisible(view: WebView, url: String?) {
-        view.evaluateJavascript(LOGIN_PAGE_STYLE_SCRIPT) { onReady() }
+        view.evaluateJavascript(styleScript()) { onReady() }
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

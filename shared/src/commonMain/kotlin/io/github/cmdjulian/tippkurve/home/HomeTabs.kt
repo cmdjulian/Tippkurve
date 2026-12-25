@@ -1,14 +1,17 @@
 package io.github.cmdjulian.tippkurve.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,7 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.cmdjulian.tippkurve.bonus.BonusTrend
+import io.github.cmdjulian.tippkurve.extraColors
 import io.github.cmdjulian.tippkurve.kicktipp.BonusAnswer
 import io.github.cmdjulian.tippkurve.kicktipp.BonusQuestion
 import io.github.cmdjulian.tippkurve.kicktipp.BonusTip
@@ -41,8 +46,10 @@ import io.github.cmdjulian.tippkurve.kicktipp.RankingRow
 import io.github.cmdjulian.tippkurve.race.LiveBadge
 import io.github.cmdjulian.tippkurve.race.RaceLoader
 import io.github.cmdjulian.tippkurve.race.RaceScreen
+import io.github.cmdjulian.tippkurve.ui.HINT_MARK
+import io.github.cmdjulian.tippkurve.ui.Hint
 
-private val listPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)
+private val listPadding = PaddingValues(cardSpacing)
 
 @Composable
 internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -51,6 +58,7 @@ internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnSco
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.extraColors.cardBorder, RoundedCornerShape(18.dp))
             .then(modifier)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -65,23 +73,18 @@ internal fun TipsTab(state: HomeState, overview: MatchdayOverview, raceLoader: R
     var showRace by remember(overview.matchday, state.season) { mutableStateOf(false) }
     if (showRace) RaceScreen(state, overview, raceLoader) { showRace = false }
     if (tips.isEmpty()) return Message("Für diesen Spieltag gibt es noch keine Spiele.")
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    CardGrid {
         state.me?.let { me ->
-            item {
+            fullLine {
                 Text(
                     "${me.matchdayPoints} Punkte an diesem Spieltag",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
         }
         if (overview.matches.any { it.score != null }) {
-            item { RaceButton(live = overview.matches.any { it.score != null && !it.finished }) { showRace = true } }
+            fullLine { RaceButton(live = overview.matches.any { it.score != null && !it.finished }) { showRace = true } }
         }
         items(tips) { tip ->
             val index = overview.matches.indexOfFirst { it.home == tip.home && it.away == tip.away }
@@ -158,21 +161,24 @@ private fun TipPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     Panel(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        CardHeader {
             Text(tip.kickoff, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             if (result?.score != null && points != null) {
                 Points(points)
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(tip.home, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        // Room for two lines, so that all matches have the same height.
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Without extra letter spacing, "Mönchengladbach" fits into one line.
+            val nameStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp, letterSpacing = 0.sp)
+            Text(tip.home, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, style = nameStyle)
             Text(
                 result?.score?.toString() ?: "–:–",
-                Modifier.padding(horizontal = 12.dp),
+                Modifier.padding(horizontal = 8.dp),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Black,
             )
-            Text(tip.away, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+            Text(tip.away, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, style = nameStyle)
         }
         Text(
             when {
@@ -188,11 +194,17 @@ private fun TipPanel(
 }
 
 @Composable
-internal fun RankingTab(overview: MatchdayOverview, participantId: String?, onSelectMe: (RankingRow?) -> Unit) {
+internal fun RankingTab(
+    overview: MatchdayOverview,
+    participantId: String?,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = listPadding,
+    onSelectMe: (RankingRow?) -> Unit,
+) {
     val known = overview.ranking.any { it.participantId == participantId }
     LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = listPadding,
+        modifier.fillMaxSize(),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (!known) {
@@ -228,10 +240,16 @@ private fun RankingHeader() {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text("Pos", Modifier.width(positionWidth), color, style = style)
-        Text("+/-", Modifier.width(changeWidth), color, style = style)
+        Hint("Plätze, die jemand an diesem Spieltag gewonnen (▲) oder verloren (▼) hat.", Modifier.width(changeWidth)) {
+            Text("+/-", color = color, style = style)
+        }
         Text("Name", Modifier.weight(1f), color, style = style)
-        Text("Spieltag", Modifier.width(pointsWidth), color, style = style, textAlign = TextAlign.End)
-        Text("Gesamt", Modifier.width(pointsWidth + 6.dp), color, style = style, textAlign = TextAlign.End)
+        Hint("Punkte an dem Spieltag, der oben ausgewählt ist.", Modifier.width(pointsWidth)) {
+            Text("Spieltag", Modifier.fillMaxWidth(), color, style = style, textAlign = TextAlign.End)
+        }
+        Hint("Alle Punkte der Saison, mit Bonus.", Modifier.width(pointsWidth + 6.dp)) {
+            Text("Gesamt", Modifier.fillMaxWidth(), color, style = style, textAlign = TextAlign.End)
+        }
     }
 }
 
@@ -243,12 +261,14 @@ private fun RankingLine(row: RankingRow, isMe: Boolean, modifier: Modifier = Mod
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(if (isMe) colors.primaryContainer else colors.surfaceVariant)
+            .border(1.dp, if (isMe) Color.Transparent else MaterialTheme.extraColors.cardBorder, RoundedCornerShape(12.dp))
             .then(modifier)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val muted = if (isMe) colors.onPrimaryContainer else colors.onSurfaceVariant
-        Text("${row.position}.", Modifier.width(positionWidth), fontWeight = FontWeight.Bold)
+        val strong = if (isMe) colors.onPrimaryContainer else colors.onSurface
+        Text("${row.position}.", Modifier.width(positionWidth), color = strong, fontWeight = FontWeight.Bold)
         Text(
             when {
                 row.positionChange > 0 -> "▲${row.positionChange}"
@@ -257,11 +277,12 @@ private fun RankingLine(row: RankingRow, isMe: Boolean, modifier: Modifier = Mod
             },
             Modifier.width(changeWidth),
             style = MaterialTheme.typography.labelMedium,
-            color = if (row.positionChange > 0 && !isMe) positiveColor else muted,
+            color = if (row.positionChange > 0 && !isMe) MaterialTheme.extraColors.gain else muted,
         )
         Text(
             row.name,
             Modifier.weight(1f),
+            color = strong,
             fontWeight = if (isMe) FontWeight.Black else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -270,13 +291,12 @@ private fun RankingLine(row: RankingRow, isMe: Boolean, modifier: Modifier = Mod
         Text(
             "${row.totalPoints}",
             Modifier.width(pointsWidth + 6.dp),
+            color = strong,
             fontWeight = FontWeight.Black,
             textAlign = TextAlign.End,
         )
     }
 }
-
-private val positiveColor = Color(0xFF7ED99A)
 
 @Composable
 internal fun OpenTipsTab(state: HomeState) {
@@ -285,18 +305,13 @@ internal fun OpenTipsTab(state: HomeState) {
     if (upcoming == null) return Message("Offene Tipps werden geladen …")
     val open = upcoming.filter { matchday -> matchday.tips.any(OwnTip::isOpen) }
     if (open.isEmpty()) return Message("Alles getippt! In den nächsten Spieltagen ist nichts mehr offen.")
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    CardGrid {
         open.forEach { matchday ->
-            item {
+            fullLine {
                 Text(
                     "${matchday.matchday}. Spieltag",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
             items(matchday.tips.filter(OwnTip::isOpen)) { TipPanel(it, result = null) }
@@ -312,11 +327,7 @@ internal fun BonusTab(state: HomeState) {
     if (bonus.isEmpty()) return Message("In dieser Tipprunde gibt es keine Bonusfragen.")
     var selected by remember(bonus) { mutableStateOf<BonusQuestion?>(null) }
     val trends = remember(bonus, state.leagueTable, state.overview) { state.bonusTrends }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = listPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    CardGrid {
         if (trends.values.any { it.pointsPerHit != null }) {
             item { ProjectionPanel(state, bonus.mapNotNull { it.question }, trends) }
         }
@@ -373,7 +384,9 @@ private fun ProjectionPanel(state: HomeState, questions: List<BonusQuestion>, tr
         index < MAX_PROJECTED_ROWS || state.isMe(entry.first.participantId, entry.first.name)
     }
     Panel {
-        Text("Wenn heute Schluss wäre", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Hint("Die Tabelle der Liga von heute gilt als Endstand. Fragen, die sie nicht beantwortet, zählen hier nicht mit.") {
+            Text("Wenn heute Schluss wäre$HINT_MARK", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
         Text(
             "Vorläufige Bonuspunkte aus ${trends.size} offenen Fragen nach aktueller Tabelle",
             style = MaterialTheme.typography.labelMedium,
@@ -412,7 +425,7 @@ private fun BonusPanel(tip: BonusTip, mine: BonusAnswer?, trend: BonusTrend?, on
     // The tip form spells names out, the group overview only has short forms.
     val answers = tip.own?.answers ?: mine?.answers.orEmpty()
     Panel(Modifier.clickable(enabled = tip.question != null, onClick = onClick)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        CardHeader {
             Text(
                 tip.own?.deadline ?: tip.question?.deadline.orEmpty(),
                 style = MaterialTheme.typography.labelMedium,
@@ -461,6 +474,17 @@ private fun BonusPanel(tip: BonusTip, mine: BonusAnswer?, trend: BonusTrend?, on
             color = colors.onSurfaceVariant,
         )
     }
+}
+
+/** The date and the points of a card, equally high whether there are points or not. */
+@Composable
+private fun CardHeader(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable

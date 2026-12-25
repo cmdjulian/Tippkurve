@@ -67,6 +67,7 @@ kotlin {
             implementation(libs.ktor.clientDarwin)
         }
         jvmMain.dependencies {
+            implementation(libs.nucleus.webview)
             implementation(libs.ktor.clientOkhttp)
         }
         commonTest.dependencies {

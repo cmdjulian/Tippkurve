@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -19,6 +21,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.home.HomeScreen
 import io.github.cmdjulian.tippkurve.login.LoginScreen
 import io.github.cmdjulian.tippkurve.login.WelcomeScreen
@@ -26,11 +30,21 @@ import io.github.cmdjulian.tippkurve.login.checkKicktippSession
 import io.github.cmdjulian.tippkurve.login.clearKicktippSession
 import kotlinx.coroutines.launch
 
+private const val THEME_KEY = "theme"
+
 private enum class Screen { Starting, Welcome, Login, Home }
 
+/** [windowAppearance] adapts what is drawn around the app, on platforms where that belongs to the window. */
 @Composable
-fun App() {
-    TippkurveTheme {
+fun App(windowAppearance: @Composable (ThemeMode) -> Unit = {}) {
+    val settings = remember { Settings() }
+    var themeMode by remember { mutableStateOf(themeModeOf(settings.getStringOrNull(THEME_KEY))) }
+    val themeChoice = ThemeChoice(themeMode) {
+        themeMode = it
+        settings.putString(THEME_KEY, it.name)
+    }
+    windowAppearance(themeMode)
+    TippkurveTheme(themeChoice) {
         var screen by rememberSaveable { mutableStateOf(Screen.Starting) }
         // Gives every login its own state, so nothing from a previous account or session is left over.
         var loginCount by rememberSaveable { mutableIntStateOf(0) }
@@ -49,10 +63,11 @@ fun App() {
         ) { padding ->
             AnimatedContent(screen, Modifier.fillMaxSize().padding(padding)) { current ->
                 val modifier = Modifier.fillMaxSize()
+                val narrow = modifier.wrapContentWidth().widthIn(max = 600.dp).fillMaxSize()
                 when (current) {
                     Screen.Starting -> Box(modifier)
 
-                    Screen.Welcome -> WelcomeScreen(onLogin = { screen = Screen.Login }, modifier = modifier)
+                    Screen.Welcome -> WelcomeScreen(onLogin = { screen = Screen.Login }, modifier = narrow)
 
                     Screen.Login -> LoginScreen(
                         onLoggedIn = {
@@ -61,7 +76,7 @@ fun App() {
                             scope.launch { snackbarHostState.showSnackbar("Login Successful") }
                         },
                         onCancel = { screen = Screen.Welcome },
-                        modifier = modifier,
+                        modifier = narrow,
                     )
 
                     Screen.Home -> HomeScreen(
