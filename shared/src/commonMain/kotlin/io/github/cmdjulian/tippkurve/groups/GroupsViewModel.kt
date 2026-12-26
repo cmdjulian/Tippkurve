@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MIN_PLAYER_NAME = 2
-private const val UNCLEAR = "Die Verbindung ist abgebrochen. Schau erst in deinen Runden nach, ob es trotzdem geklappt hat."
+private const val UNCLEAR = "Kicktipp hat nicht klar geantwortet. Schau erst in deinen Runden nach, ob es trotzdem geklappt hat."
 
 internal enum class GroupsTab(val title: String) { Join("Beitreten"), Create("Gründen") }
 
@@ -66,12 +66,27 @@ internal data class GroupsState(
 internal class GroupsViewModel(private val repository: GroupsRepository = GroupsRepository()) : ViewModel() {
     private val mutableState = MutableStateFlow(GroupsState())
     val state: StateFlow<GroupsState> = mutableState.asStateFlow()
+    private var searchJob: Job? = null
     private var joinJob: Job? = null
 
     /** Whenever the dialog opens. What was typed before is still there. */
     fun start() {
         if (state.value.find.open == null) loadOpenGroups()
         if (state.value.create.page == null) loadCreatePage()
+    }
+
+    /**
+     * Whenever the dialog closes. Returns false while Kicktipp has not answered a form, because the user would never see how
+     * it ended. What still loads must not open a group later, and a confirmation has to be asked for again.
+     */
+    fun close(): Boolean {
+        val current = state.value
+        if (current.create.form?.step == SendStep.Sending || current.join?.form?.step == SendStep.Sending) return false
+        searchJob?.cancel()
+        updateFind { it.copy(searching = false) }
+        cancelCreate()
+        if (current.join?.page == null) leaveGroup() else cancelJoin()
+        return true
     }
 
     /** Once the group is open, because nothing typed is needed anymore. */
@@ -119,11 +134,16 @@ internal class GroupsViewModel(private val repository: GroupsRepository = Groups
         when {
             link == null -> {
                 updateFind { it.copy(searching = true, message = null) }
-                attempt({ message -> updateFind { it.copy(searching = false, message = message) } }) {
+                searchJob = attempt({ message -> updateFind { it.copy(searching = false, message = message) } }) {
                     val found = repository.find(text)
                     updateFind { it.copy(searching = false, message = if (found == null) "Es gibt keine Runde, die genau so heißt." else null) }
-                    // The user may have typed something else or closed the dialog in the meantime.
-                    if (found != null && state.value.find.text.trim() == text && state.value.join == null) openGroup(found, name = null)
+                    // The user may be doing something else in the meantime.
+                    val current = state.value
+                    if (found != null && current.find.text.trim() == text && current.tab == GroupsTab.Join &&
+                        current.join == null
+                    ) {
+                        openGroup(found, name = null)
+                    }
                 }
             }
 
@@ -195,7 +215,9 @@ internal class GroupsViewModel(private val repository: GroupsRepository = Groups
         attempt({ message -> updateCreateForm { it.copy(step = SendStep.Editing, failure = message) } }) {
             val answer = repository.create(form.form, form.values)
             if (answer is GroupsAnswer.NotJoined) answer.page?.let(::show)
-            updateCreateForm { it.after(answer, "Kicktipp hat die Runde nicht angelegt.") }
+            // Neither the group nor the form with a reason: trying again could create it twice.
+            val isUnclear = answer is GroupsAnswer.NotJoined && answer.page == null && !answer.messages.hasErrors
+            updateCreateForm { it.after(answer, if (isUnclear) UNCLEAR else "Kicktipp hat die Runde nicht angelegt.") }
             if (answer is GroupsAnswer.Joined) mutableState.update { it.copy(joined = answer.community) }
         }
     }

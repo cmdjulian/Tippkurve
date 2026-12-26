@@ -207,24 +207,50 @@ internal fun TextInput(
     val scroll = LocalKeyboardScroll.current
     val field = rememberTextFieldState(text)
     var isFocused by remember { mutableStateOf(false) }
-    val currentText by rememberUpdatedState(text)
     val currentOnChange by rememberUpdatedState(onChange)
-    LaunchedEffect(text) { if (field.text.toString() != text) field.setTextAndPlaceCursorAtEnd(text) }
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { if (it != currentText) currentOnChange(it) }
+    // What was typed comes back as [text] a little later. It must not replace what was typed since then.
+    val typed = remember { ArrayDeque<String>() }
+    var known by remember { mutableStateOf(text) }
+    LaunchedEffect(text) {
+        val echo = typed.indexOf(text)
+        if (echo >= 0) {
+            repeat(echo + 1) { typed.removeFirst() }
+        } else if (known != text) {
+            typed.clear()
+            known = text
+            field.setTextAndPlaceCursorAtEnd(text)
+        }
     }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect {
+            if (it != known) {
+                known = it
+                typed.addLast(it)
+                currentOnChange(it)
+            }
+        }
+    }
+    var isEnterDown by remember { mutableStateOf(false) }
 
     fun onKey(event: KeyEvent): Boolean {
         val isUsed = event.key == Key.Tab || event.key == Key.Escape ||
             (!isMultiline && event.key in setOf(Key.Enter, Key.NumPadEnter, Key.DirectionUp, Key.DirectionDown))
         if (!isUsed || event.isShortcut) return false
-        if (event.type != KeyEventType.KeyDown) return true
+        val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        if (event.type != KeyEventType.KeyDown) {
+            // Not before the key is released. Held a little longer, it would also press the button that asks for a confirmation.
+            if (isEnter && isEnterDown) {
+                isEnterDown = false
+                onEnter()
+            }
+            return true
+        }
         when (event.key) {
             Key.Tab -> focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
             Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
             Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
             Key.Escape -> focusManager.clearFocus()
-            else -> onEnter()
+            else -> isEnterDown = true
         }
         return true
     }

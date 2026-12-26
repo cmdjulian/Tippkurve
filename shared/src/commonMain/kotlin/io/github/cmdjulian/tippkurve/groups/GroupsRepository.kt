@@ -17,7 +17,7 @@ private const val OPEN_GROUPS = "/info/tippspiel/offen/"
 private const val NOT_FOUND = 404
 
 internal class GroupsRepository(private val http: KicktippHttp = KicktippHttp()) {
-    suspend fun myGroups(): List<Community> = parse(http.page(MY_GROUPS), GroupsParser::myGroups)
+    suspend fun myGroups(): List<Community> = parse(http.page(MY_GROUPS), GroupsParser::myGroups) ?: throw KicktippException.UnexpectedPage()
 
     suspend fun createPage(): CreatePage {
         val page = http.open(CREATE)

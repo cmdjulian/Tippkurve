@@ -53,6 +53,21 @@ class GroupsRepositoryTest {
     }
 
     @Test
+    fun neverMistakesAnotherPageForTheListOfGroups(): Unit = runTest {
+        val form = repository.createPage().form
+        kicktipp.pages["/info/profil/meinetipprunden"] = "<p>Wartung</p>"
+        // Without the groups from before, any of them could be taken for the new one.
+        assertFailsWith<KicktippException.UnexpectedPage> { repository.create(form, changes) }
+        assertEquals(emptyList(), kicktipp.sent)
+        kicktipp.pages -= "/info/profil/meinetipprunden"
+        kicktipp.onPost = { _, _ ->
+            kicktipp.pages["/info/profil/meinetipprunden"] = "<p>Wartung</p>"
+            "->/neu/"
+        }
+        assertEquals(GroupsAnswer.Unclear, repository.create(form, changes))
+    }
+
+    @Test
     fun findsGroupsByTheirExactName(): Unit = runTest {
         kicktipp.onPost = { _, fields -> if (fields["name"] == "Neue Freunde") "->/neu/" else SEARCH_HTML }
         assertEquals(GroupLink("neu"), repository.find("Neue Freunde"))

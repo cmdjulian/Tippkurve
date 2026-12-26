@@ -12,17 +12,18 @@ import io.github.cmdjulian.tippkurve.kicktipp.PageFormParser
 /** Knows the markup of the pages on which groups are created, found and joined. */
 internal object GroupsParser {
     const val JOIN_PAGE = "mitgliedwerden"
+    private const val OPEN_GROUPS = "/info/tippspiel/offen/"
     private const val MAX_TEXT = 600
-    private val linkPattern = Regex("""(?:^|[\s/.])kicktipp\.[a-z.]{2,6}/([^/?#\s]*)(?:/([^?#\s]*))?(?:\?([^#\s]*))?""", RegexOption.IGNORE_CASE)
+    private val linkPattern = Regex("""(?:^|[\s/.(<"])kicktipp\.[a-z.]{2,6}/([^/?#\s]*)(?:/([^?#\s]*))?(?:\?([^#\s]*))?""", RegexOption.IGNORE_CASE)
     private val slugPattern = Regex("""[a-z0-9][a-z0-9_-]*""")
     private val groupPath = Regex("""^/([^/?#]+)/?$""")
     private val reservedPaths = setOf("info", "service", "assets")
 
-    /** The user's groups, whatever their names look like. */
-    fun myGroups(html: String): List<Community> = Ksoup.parse(html).select(".pagecontent a[href]").mapNotNull { link ->
+    /** The user's groups, whatever their names look like. Null if [html] is another page, which is not the same as no groups. */
+    fun myGroups(html: String): List<Community>? = Ksoup.parse(html).selectFirst(".pagecontent")?.select("a[href]")?.mapNotNull { link ->
         val slug = groupPath.find(link.attr("href"))?.groupValues?.get(1)?.takeIf(::isSlug) ?: return@mapNotNull null
         Community(slug, link.text().trim().ifEmpty { slug })
-    }.distinctBy(Community::slug)
+    }?.distinctBy(Community::slug)
 
     fun createPage(html: String, path: String): CreatePage? {
         val element = Ksoup.parse(html).getElementById("tipprundeAnlegenForm") ?: return null
@@ -55,7 +56,7 @@ internal object GroupsParser {
             OpenGroup(slug, text("title").ifEmpty { slug }, text("subtitle"), text("article"))
         }
         val next = content.selectFirst("a.next.enabled[href]")?.attr("href")?.takeIf(String::isNotEmpty)
-        return OpenGroups(groups.distinctBy(OpenGroup::slug), next?.let { PageFormParser.resolve(it, path) })
+        return OpenGroups(groups.distinctBy(OpenGroup::slug), next?.let { PageFormParser.resolve(it, path) }?.takeIf { it.startsWith(OPEN_GROUPS) })
     }
 
     fun searchForm(html: String, path: String): PageForm? = PageFormParser.form(html, "tipprundeSuchenForm", path)
@@ -113,7 +114,11 @@ internal object GroupsParser {
     /** The group in a link that somebody shared, also in the middle of a text. Null if [text] is not a link to Kicktipp. */
     fun link(text: String): GroupLink? {
         val (slug, page, query) = linkPattern.find(text)?.destructured ?: return null
-        return GroupLink(slug.lowercase().takeIf(::isSlug).orEmpty(), query.takeIf { it.isNotEmpty() && page.trimEnd('/') == JOIN_PAGE })
+        // In a sentence, a link can be followed by a full stop or a bracket.
+        return GroupLink(
+            slug.lowercase().trimEnd { !it.isLetterOrDigit() }.takeIf(::isSlug).orEmpty(),
+            query.takeIf { it.isNotEmpty() && page.trimEnd('/') == JOIN_PAGE },
+        )
     }
 
     /** The group that the page at [path] belongs to. */

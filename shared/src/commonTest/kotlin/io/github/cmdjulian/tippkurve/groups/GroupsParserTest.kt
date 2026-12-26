@@ -13,6 +13,8 @@ class GroupsParserTest {
     fun listsTheGroupsOfTheUser() {
         val html = content("""<a href="/cafe-runde/">Café Runde</a><a href="/info/profil/">Profil</a><a href="/info/">Info</a><a href="/leer/"></a>""")
         assertEquals(listOf(Community("cafe-runde", "Café Runde"), Community("leer", "leer")), GroupsParser.myGroups(html))
+        assertEquals(emptyList(), GroupsParser.myGroups(content("Noch keine")))
+        assertNull(GroupsParser.myGroups("<p>Wartung</p>"))
     }
 
     @Test
@@ -32,6 +34,9 @@ class GroupsParserTest {
         assertEquals(listOf(OpenGroup("eins", "Runde eins", "Kurz", "Lang und breit")), open.groups)
         assertEquals("/info/tippspiel/offen/2", open.next)
         assertNull(GroupsParser.openGroups(openHtml("eins"), "/info/tippspiel/offen/2").next)
+        for (elsewhere in listOf("https://example.org/2", "//example.org/2", "https://www.kicktipp.de.example.org/2", "/andere/2")) {
+            assertNull(GroupsParser.openGroups(openHtml("eins", next = elsewhere), "/info/tippspiel/offen/").next, elsewhere)
+        }
         assertEquals(OpenGroups(emptyList(), null), GroupsParser.openGroups("", "/"))
     }
 
@@ -74,6 +79,9 @@ class GroupsParserTest {
         assertEquals(GroupLink("neu"), GroupsParser.link("https://www.kicktipp.de/neu/"))
         assertEquals(GroupLink("neu"), GroupsParser.link("Mach mit: kicktipp.de/Neu/tippabgabe?bonus=true, ja?"))
         assertEquals(GroupLink("neu", "code=a1"), GroupsParser.link("http://www.kicktipp.com/neu/mitgliedwerden?code=a1"))
+        for (text in listOf("Kommt zu kicktipp.de/neu!", "Hier: www.kicktipp.de/neu.", "Unsere Runde (kicktipp.de/neu)", "<https://www.kicktipp.de/neu>")) {
+            assertEquals(GroupLink("neu"), GroupsParser.link(text), text)
+        }
         assertEquals(GroupLink(""), GroupsParser.link("kicktipp.de/info/"))
         assertNull(GroupsParser.link("Meine Runde"))
         assertNull(GroupsParser.link("https://nichtkicktipp.de/neu/"))

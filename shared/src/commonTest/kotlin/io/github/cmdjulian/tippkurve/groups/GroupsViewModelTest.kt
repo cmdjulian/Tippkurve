@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -13,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -158,6 +160,50 @@ class GroupsViewModelTest {
         viewModel.editSearch(" Neue Freunde ")
         viewModel.search()
         assertEquals("neu", await { it.join?.page != null }.join?.page?.slug)
+    }
+
+    @Test
+    fun closesOnlyWhenNothingIsOnItsWay() = test {
+        start()
+        viewModel.editCreate("name", listOf("Neue Freunde"))
+        viewModel.askToCreate()
+        assertTrue(viewModel.close())
+        viewModel.create() // The confirmation is gone.
+        assertEquals(emptyList(), kicktipp.sent)
+        kicktipp.onPost = { _, _ -> createHtml("Schon vergeben") }
+        viewModel.askToCreate()
+        viewModel.create()
+        assertFalse(viewModel.close())
+        await { it.create.form?.step == SendStep.Editing }
+        assertTrue(viewModel.close())
+
+        // What still loads must not open a group once the dialog is closed.
+        viewModel.openGroup(GroupLink("alt"), name = null)
+        assertTrue(viewModel.close())
+        assertNull(viewModel.state.value.join)
+        viewModel.editSearch("Neue Freunde")
+        viewModel.search()
+        assertTrue(viewModel.close())
+        assertFalse(viewModel.state.value.find.searching)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.joined)
+
+        openNew()
+        viewModel.askToJoin()
+        assertTrue(viewModel.close())
+        assertEquals(SendStep.Editing, viewModel.state.value.join?.form?.step)
+    }
+
+    @Test
+    fun aGroupThatIsNotListedYetWasNotRefused() = test {
+        start()
+        viewModel.editCreate("name", listOf("Neue Freunde"))
+        kicktipp.onPost = { _, _ -> "->/neu/" }
+        viewModel.askToCreate()
+        viewModel.create()
+        val form = await { it.create.form?.step == SendStep.Editing }.create.form
+        assertTrue("Schau erst in deinen Runden" in form?.failure.orEmpty())
+        assertEquals("Neue Freunde", form?.valueOf("name"))
     }
 
     @Test

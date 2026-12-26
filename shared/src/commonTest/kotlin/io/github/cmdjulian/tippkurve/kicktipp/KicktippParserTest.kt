@@ -65,6 +65,10 @@ class KicktippParserTest {
             <a href="/info/profil/">Profil</a><a href="/info/">Info</a><a href="/hilfe/">Etwas anderes</a>
         </div>"""
         assertEquals(listOf(Community("buero-runde", "Büro Runde")), KicktippParser.communities(html))
+        // In the list of the profile everything is a group, also if the address differs from the name.
+        val list = """<div id="kicktipp-content"><div class="pagecontent"><div class="menu"><div class="level0"><a href="/cafe-runde-2/">Café Runde</a></div>
+            <div class="level0"><a href="/info/">Info</a></div></div><a href="/hilfe/">Etwas anderes</a></div></div>"""
+        assertEquals(listOf(Community("cafe-runde-2", "Café Runde")), KicktippParser.communities(list))
     }
 
     @Test

@@ -75,10 +75,11 @@ internal fun GroupsSheet(sessionKey: String, onJoined: (Community) -> Unit, onSe
         }
     }
     val join = state.join
+    val close = { if (viewModel.close()) onDismiss() }
     AppDialog(
         title = if (join == null) "Neue Runde" else join.name ?: join.link.slug,
         maxWidth = 560.dp,
-        onDismiss = onDismiss,
+        onDismiss = close,
         onKey = { event ->
             val tab = event.digitIndex?.takeIf { event.isShortcut && join == null }?.let(GroupsTab.entries::getOrNull)
             when {
