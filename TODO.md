@@ -7,8 +7,8 @@
 
 ## Feature parity with Kicktipp
 - [ ] Create, find and join groups
-- [x] Admin area ("Spielleiter")
-- [ ] Chats: read and write. So far there are only notifications of new messages, and a click just opens the app
+- [ ] Chats: open the chat with a click on a notification, which so far just opens the app, and load older messages,
+      for which the scripts of Kicktipp have to be looked at
 - [ ] "Wunschergebnis"
 
 ## Releases
