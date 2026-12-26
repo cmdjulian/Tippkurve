@@ -175,6 +175,17 @@ class KicktippParserTest {
         assertTrue(runCatching { KicktippParser.overview("<p>Wartung</p>") }.exceptionOrNull() is KicktippException)
     }
 
+    @Test
+    fun readsResultsNextToTheColumnForTheGroup() {
+        val html = """<input type="hidden" name="spieltagIndex" value="2"><table id="spielplanSpiele"><tbody>
+            <tr><td>14.06.26 19:00</td><td>Deutschland</td><td>Curaçao</td><td>Gruppe E</td><td class="nw ergebnis"><span class="kicktipp-abschnitt kicktipp-abpfiff"><span class="kicktipp-heim">7</span>:<span class="kicktipp-gast">1</span></span></td><td>3 - 6 - 9</td></tr>
+            </tbody></table>"""
+        val match = KicktippParser.overview(html).matches.single()
+        assertEquals(Score(7, 1), match.score)
+        assertTrue(match.finished)
+        assertEquals(Quota(3, 6, 9), match.quota)
+    }
+
     private companion object {
         const val OVERVIEW = """<div class="pagetitle">Tippübersicht</div>
             <div class="prevnextTitle"><a>1. Bundesliga 2025/26</a></div>

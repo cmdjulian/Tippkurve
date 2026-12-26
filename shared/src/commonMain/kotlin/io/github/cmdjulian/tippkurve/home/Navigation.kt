@@ -238,11 +238,13 @@ internal fun TabsBar(
     )
 }
 
-/** The name of the group, which opens its seasons and leads to the other groups. */
+/** The name of the group, which opens its seasons and leads to the other groups. Without seasons it does so directly. */
 @Composable
 private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, onChangeCommunity: () -> Unit) {
     val hasSeasons = state.archivedSeasons.isNotEmpty()
     val hasOthers = state.communities.size > 1
+    // While the seasons still load, the menu opens as well and shows them as soon as they are there.
+    val skipsMenu = !hasSeasons && state.seasonOverview != null && state.seasonOverview.latestArchivedSeasonId == null
     var isOpen by remember { mutableStateOf(false) }
     fun closing(action: () -> Unit) {
         isOpen = false
@@ -252,7 +254,10 @@ private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, 
         Row(
             Modifier
                 .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = hasSeasons || hasOthers, onClickLabel = "Saison oder Runde wechseln") { isOpen = true }
+                .clickable(
+                    enabled = hasSeasons || hasOthers,
+                    onClickLabel = if (skipsMenu) "Runde wechseln" else "Saison oder Runde wechseln",
+                ) { if (skipsMenu) onChangeCommunity() else isOpen = true }
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

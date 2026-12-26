@@ -187,13 +187,15 @@ internal object KicktippParser {
             val cells = row.children().filter { it.tagName() == "td" }
             if (cells.size < 4) return@mapNotNull null
             kickoff = cells[0].text().trim().ifEmpty { kickoff }
+            // The group stage of a tournament has another column for the group before the result.
+            val result = cells.find { it.hasClass("ergebnis") } ?: cells[3]
             MatchResult(
                 kickoff = kickoff,
                 home = cells[1].text().trim(),
                 away = cells[2].text().trim(),
-                score = score(cells[3]),
-                finished = cells[3].selectFirst(".kicktipp-abpfiff") != null,
-                quota = cells.getOrNull(4)?.let { quotaPattern.find(it.text())?.destructured }
+                score = score(result),
+                finished = result.selectFirst(".kicktipp-abpfiff") != null,
+                quota = cells.drop(3).firstNotNullOfOrNull { quotaPattern.find(it.text())?.destructured }
                     ?.let { (home, draw, away) -> Quota(home.toInt(), draw.toInt(), away.toInt()) },
             )
         }
