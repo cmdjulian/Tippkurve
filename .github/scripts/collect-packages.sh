@@ -17,6 +17,8 @@ case "$name" in
     dpkg-deb -R $built/deb/*.deb "$work/deb"
     sed -i 's/^Depends: .*/&, libwebkit2gtk-4.1-0, libgtk-3-0/' "$work/deb/DEBIAN/control"
     grep '^Depends: .*webkit' "$work/deb/DEBIAN/control"
+    # Without this folder, adding the app to the menu fails, and with it the whole installation. Small systems lack it.
+    mkdir -p "$work/deb/usr/share/desktop-directories"
     dpkg-deb --root-owner-group -b "$work/deb" "dist/Tippkurve-$version-$name.deb"
 
     app="$work/AppDir"

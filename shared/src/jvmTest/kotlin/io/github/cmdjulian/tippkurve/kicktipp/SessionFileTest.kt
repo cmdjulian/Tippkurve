@@ -18,7 +18,10 @@ class SessionFileTest {
     fun survivesARestartAndIsPrivate() {
         open().update(listOf(SessionCookie("login", "a=b", 5000), SessionCookie("SESSION", "x", null)))
         assertEquals("login=a=b; SESSION=x", open().header())
-        assertEquals(PosixFilePermissions.fromString("rw-------"), file.getPosixFilePermissions())
+        // On Windows, the folder of the user is private already.
+        if ("posix" in file.fileSystem.supportedFileAttributeViews()) {
+            assertEquals(PosixFilePermissions.fromString("rw-------"), file.getPosixFilePermissions())
+        }
         now = 6000
         assertEquals(mapOf("SESSION" to "x"), open().cookies())
     }
