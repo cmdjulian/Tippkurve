@@ -1,6 +1,8 @@
 package io.github.cmdjulian.tippkurve.inbox
 
 import com.russhwolf.settings.Settings
+import io.github.cmdjulian.tippkurve.chat.ChatReads
+import io.github.cmdjulian.tippkurve.chat.ChatRef
 import io.github.cmdjulian.tippkurve.home.germanTime
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippRepository
 import io.github.cmdjulian.tippkurve.kicktipp.isLog
@@ -24,6 +26,9 @@ internal data class InboxEntry(
     val text: String,
     /** What to tip, only for a reminder, see [io.github.cmdjulian.tippkurve.reminder.Reminder.topic]. */
     val topic: String? = null,
+    /** Only for a message. */
+    val chat: ChatRef? = null,
+    val messageId: Long = 0,
 )
 
 internal data class InboxState(
@@ -33,10 +38,12 @@ internal data class InboxState(
     val failed: Boolean = false,
     /** Everything later than this is new to the user. */
     val seenUntil: Instant,
+    /** The last message the user has read, by chat id. */
+    val read: Map<String, Long> = emptyMap(),
 ) {
     val unread: Int get() = entries.orEmpty().count(::isUnread)
 
-    fun isUnread(entry: InboxEntry): Boolean = entry.time > seenUntil
+    fun isUnread(entry: InboxEntry): Boolean = entry.time > seenUntil && entry.messageId.let { it == 0L || it > (read[entry.chat?.chatId] ?: 0) }
 }
 
 /** Past reminders of this device and what Kicktipp keeps in the chats of all groups, which has no other history. */
@@ -46,7 +53,8 @@ internal class Inbox(
     private val log: ReminderLog,
     private val now: () -> Instant = Clock.System::now,
 ) {
-    private val mutableState = MutableStateFlow(InboxState(seenUntil = firstSeen()))
+    private val reads = ChatReads(settings)
+    private val mutableState = MutableStateFlow(InboxState(seenUntil = firstSeen(), read = readMessages()))
     val state: StateFlow<InboxState> = mutableState.asStateFlow()
 
     suspend fun load() {
@@ -63,8 +71,10 @@ internal class Inbox(
                                 time = parseKickoff(message.time) ?: return@mapNotNull null,
                                 community = community.slug,
                                 communityName = community.name,
-                                title = if (chat.isLog) chat.title else "${message.sender} in „${chat.title}“",
+                                title = if (chat.isLog || chat.title == message.sender) chat.title else "${message.sender} in „${chat.title}“",
                                 text = message.text,
+                                chat = ChatRef(chat.title, chat.id),
+                                messageId = message.id,
                             )
                         }
                 }
@@ -84,8 +94,14 @@ internal class Inbox(
         mutableState.update { it.copy(seenUntil = seen) }
     }
 
+    /** After the user has read messages in the chats, which are then no longer new here. */
+    fun updateRead() = mutableState.update { it.copy(read = readMessages()) }
+
+    private fun readMessages(): Map<String, Long> = reads.marks.all().mapValues { it.value.lastMessage }
+
     fun clear() {
         log.clear()
+        reads.clear()
         settings.remove(SEEN_KEY)
     }
 

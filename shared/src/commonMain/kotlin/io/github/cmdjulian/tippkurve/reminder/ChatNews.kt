@@ -1,6 +1,9 @@
 package io.github.cmdjulian.tippkurve.reminder
 
 import com.russhwolf.settings.Settings
+import io.github.cmdjulian.tippkurve.chat.ChatMark
+import io.github.cmdjulian.tippkurve.chat.ChatMarks
+import io.github.cmdjulian.tippkurve.chat.ChatReads
 import io.github.cmdjulian.tippkurve.kicktipp.Chat
 import io.github.cmdjulian.tippkurve.kicktipp.ChatMessage
 import io.github.cmdjulian.tippkurve.kicktipp.Community
@@ -21,8 +24,11 @@ internal class ChatNews(
 ) {
     val isEnabled: Boolean get() = settings.getBoolean(CHATS_KEY, false)
 
-    /** What was on Kicktipp the last time, by chat id. */
-    private class Seen(val preview: Int, val lastMessage: Long)
+    /** What was on Kicktipp the last time. */
+    private val seen = ChatMarks(settings, "chatsSeen")
+
+    /** What the user has read in the app. */
+    val reads = ChatReads(settings)
 
     fun enable(enabled: Boolean) {
         settings.putBoolean(CHATS_KEY, enabled)
@@ -31,7 +37,7 @@ internal class ChatNews(
     }
 
     /** Afterwards all messages up to then count as known. */
-    fun clear() = settings.remove(SEEN_KEY)
+    fun clear() = seen.clear()
 
     /** Plans the checks in the background again, which a restart of the device deletes. */
     fun resume() {
@@ -51,7 +57,12 @@ internal class ChatNews(
         if (!isEnabled) return
         withTimeoutOrNull(MAX_CHECK) {
             try {
-                repository.communities().forEach { community -> repository.chats(community.slug).forEach { check(community, it) } }
+                repository.communities().forEach { community ->
+                    val chats = repository.chats(community.slug)
+                    if (!isEnabled) return@withTimeoutOrNull
+                    seen.start(community.slug, chats.map(Chat::id))
+                    chats.forEach { check(community, it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -62,19 +73,16 @@ internal class ChatNews(
 
     private suspend fun check(community: Community, chat: Chat) {
         val preview = "${chat.date} ${chat.preview}".hashCode()
-        val before = readSeen()[chat.id]
-        if (before?.preview == preview) return
+        // A chat that somebody has just started is all new.
+        val before = seen[chat.id] ?: ChatMark(0, 0)
+        if (before.preview == preview) return
         val messages = if (chat.date.isEmpty()) emptyList() else repository.chatMessages(community.slug, chat.id)
         // The user may have switched them off or signed out in the meantime.
         if (!isEnabled) return
-        val last = maxOf(before?.lastMessage ?: 0, messages.maxOfOrNull(ChatMessage::id) ?: 0)
-        settings.putString(
-            SEEN_KEY,
-            (readSeen() + (chat.id to Seen(preview, last))).map { (id, seen) -> "$id ${seen.preview} ${seen.lastMessage}" }.joinToString("\n"),
-        )
-        // The first time, everything is old.
-        if (before == null) return
-        val new = messages.filter { it.id > before.lastMessage && !it.isOwn }.sortedBy(ChatMessage::id)
+        seen[chat.id] = ChatMark(preview, maxOf(before.lastMessage, messages.maxOfOrNull(ChatMessage::id) ?: 0))
+        // The first time, everything is old. The chat on the screen shows its messages itself, and nobody wants to hear about a muted one.
+        if (before.isOld || ChatReads.visible == chat.id || chat.id in reads.muted) return
+        val new = messages.filter { it.id > before.lastMessage && !it.isOwn && !reads.isRead(chat.id, it.id) }.sortedBy(ChatMessage::id)
         if (new.isEmpty()) return
         delivery.showNow(
             key = "chat/${chat.id}",
@@ -87,13 +95,7 @@ internal class ChatNews(
         )
     }
 
-    private fun readSeen(): Map<String, Seen> = settings.getStringOrNull(SEEN_KEY).orEmpty().lines().mapNotNull { line ->
-        val (id, preview, last) = line.split(' ').takeIf { it.size == 3 } ?: return@mapNotNull null
-        id to Seen(preview.toIntOrNull() ?: return@mapNotNull null, last.toLongOrNull() ?: return@mapNotNull null)
-    }.toMap()
-
     private companion object {
-        const val SEEN_KEY = "chatsSeen"
         const val MAX_SHOWN = 3
         val INTERVAL = 5.minutes
         val MAX_CHECK = 25.seconds

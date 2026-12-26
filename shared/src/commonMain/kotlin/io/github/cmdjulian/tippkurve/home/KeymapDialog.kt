@@ -65,6 +65,11 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Feld verlassen" to listOf("Esc"),
         ),
         KeyGroup(
+            "Chat",
+            "Senden" to listOf("Enter"),
+            "Neue Zeile" to listOf("⇧Enter"),
+        ),
+        KeyGroup(
             "Bewegen",
             "Auswählen" to listOf("←", "↑", "↓", "→"),
             "Öffnen" to listOf("Enter"),

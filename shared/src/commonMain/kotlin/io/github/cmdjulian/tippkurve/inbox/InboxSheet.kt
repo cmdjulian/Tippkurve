@@ -15,10 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,13 +33,13 @@ import kotlin.time.Clock
 private const val SHORT_LINES = 3
 private val lineBreaks = Regex("""\s*\n\s*""")
 
-/** Everything the user may have missed. A reminder leads to what was to be tipped, a long message unfolds. */
+/** Everything the user may have missed. A reminder leads to what was to be tipped, a message to its chat. */
 @Composable
 internal fun InboxSheet(state: InboxState, onOpen: (InboxEntry) -> Unit, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val now = remember { germanTime(Clock.System.now()) }
     // Opening the list marks everything as seen, but what was new stays marked until it is closed.
-    val seenBefore = remember { state.seenUntil }
+    val before = remember { state }
     BottomSheet("Benachrichtigungen", "Erinnerungen und Nachrichten aus allen Runden", onDismiss) {
         val entries = state.entries
         when {
@@ -58,7 +55,7 @@ internal fun InboxSheet(state: InboxState, onOpen: (InboxEntry) -> Unit, onDismi
             item(key = day) {
                 Text(day, Modifier.padding(top = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
-            items(onDay, key = InboxEntry::id) { EntryCard(it, isNew = it.time > seenBefore, onOpen) }
+            items(onDay, key = InboxEntry::id) { EntryCard(it, isNew = before.isUnread(it), onOpen) }
         }
     }
 }
@@ -66,8 +63,6 @@ internal fun InboxSheet(state: InboxState, onOpen: (InboxEntry) -> Unit, onDismi
 @Composable
 private fun EntryCard(entry: InboxEntry, isNew: Boolean, onOpen: (InboxEntry) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var isOpen by remember { mutableStateOf(false) }
-    var isCut by remember { mutableStateOf(false) }
     val isReminder = entry.topic != null
     Row(
         Modifier
@@ -75,9 +70,7 @@ private fun EntryCard(entry: InboxEntry, isNew: Boolean, onOpen: (InboxEntry) ->
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
-            .clickable(enabled = isReminder || isCut || isOpen, onClickLabel = if (isReminder) "Tipps öffnen" else "Ganz lesen") {
-                if (isReminder) onOpen(entry) else isOpen = !isOpen
-            }
+            .clickable(onClickLabel = if (isReminder) "Tipps öffnen" else "Chat öffnen") { onOpen(entry) }
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -91,11 +84,10 @@ private fun EntryCard(entry: InboxEntry, isNew: Boolean, onOpen: (InboxEntry) ->
             Text(entry.communityName, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             Text(
                 // Empty lines would use up the little room.
-                if (isOpen) entry.text else entry.text.replace(lineBreaks, " "),
+                entry.text.replace(lineBreaks, " "),
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (isOpen) Int.MAX_VALUE else SHORT_LINES,
+                maxLines = SHORT_LINES,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (!isOpen) isCut = it.hasVisualOverflow || lineBreaks.containsMatchIn(entry.text) },
             )
         }
     }

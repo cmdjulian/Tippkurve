@@ -58,7 +58,9 @@ import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.admin.AdminPage
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.autostart
+import io.github.cmdjulian.tippkurve.chat.ChatAccess
 import io.github.cmdjulian.tippkurve.chat.ChatPage
+import io.github.cmdjulian.tippkurve.chat.ChatTarget
 import io.github.cmdjulian.tippkurve.groups.GroupsSheet
 import io.github.cmdjulian.tippkurve.inbox.InboxSheet
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
@@ -184,6 +186,7 @@ internal fun HomeScreen(
 
     val inbox by viewModel.inbox.state.collectAsStateWithLifecycle()
     var inboxOpen by rememberSaveable { mutableStateOf(false) }
+    var chatTarget by remember { mutableStateOf<ChatTarget?>(null) }
     // After everything else, because Kicktipp only answers one request at a time.
     val mayLoadInbox = state.seasonOverview != null || state.seasonFailed || (state.community == null && !state.loading)
     LaunchedEffect(mayLoadInbox, state.refreshing) {
@@ -198,6 +201,13 @@ internal fun HomeScreen(
             onOpen = { entry ->
                 inboxOpen = false
                 state.communities.find { it.slug == entry.community && it != state.community }?.let(viewModel::selectCommunity)
+                if (entry.chat != null) {
+                    // An archived season has no chats.
+                    if (state.season != null && state.community?.slug == entry.community) viewModel.selectSeason(null)
+                    chatTarget = ChatTarget(entry.community, entry.chat)
+                    open(HomeTab.Chats, byLink = true)
+                    return@InboxSheet
+                }
                 open(if (entry.topic?.toIntOrNull() == null) HomeTab.Bonus else HomeTab.Tips, byLink = true)
                 entry.topic?.toIntOrNull()?.takeIf { state.community?.slug == entry.community && state.season == null }?.let(viewModel::selectMatchday)
             },
@@ -267,6 +277,8 @@ internal fun HomeScreen(
             val chosenTab = event.digitIndex?.let(tabs::getOrNull)
             when {
                 event.key == Key.Escape && showMenu -> menuOpen = false
+
+                event.key == Key.Escape && scroll.onBack?.invoke() == true -> Unit
 
                 event.key == Key.Escape && history.isNotEmpty() -> goBack()
 
@@ -404,6 +416,7 @@ internal fun HomeScreen(
                                 lastSlug = lastSlug,
                                 pickerKeys = pickerKeys,
                                 viewModel = viewModel,
+                                chats = ChatAccess(sessionKey, viewModel.chatNews.reads, chatTarget, { chatTarget = null }, viewModel.inbox::updateRead),
                                 context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired) },
                                 onOpenMatchday = {
                                     open(HomeTab.Tips, byLink = true)
@@ -434,6 +447,7 @@ private fun HomeContent(
     lastSlug: String?,
     pickerKeys: PickerKeys,
     viewModel: HomeViewModel,
+    chats: ChatAccess,
     /** Null while no group is open. */
     context: PageContext?,
     onOpenMatchday: (Int) -> Unit,
@@ -443,7 +457,7 @@ private fun HomeContent(
         // These load on their own, so they work even if the tips do not.
         context != null && tab == HomeTab.League -> LeaguePage(context)
 
-        context != null && tab == HomeTab.Chats -> ChatPage(context)
+        context != null && tab == HomeTab.Chats -> ChatPage(context, chats)
 
         context != null && tab == HomeTab.Admin -> AdminPage(context)
 

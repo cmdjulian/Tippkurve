@@ -1,5 +1,7 @@
 package io.github.cmdjulian.tippkurve.inbox
 
+import io.github.cmdjulian.tippkurve.chat.ChatReads
+import io.github.cmdjulian.tippkurve.chat.ChatRef
 import io.github.cmdjulian.tippkurve.kicktipp.ChatMessage
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTips
@@ -39,6 +41,10 @@ class InboxTest {
         assertEquals("Tippschluss ist bald.", entries[1].text)
         assertEquals("2027-01-07T20:30:00Z", entries[1].time.toString())
         assertEquals(2, inbox.state.value.unread)
+        assertEquals(ChatRef("Forum", "runde-Forum"), entries.first().chat)
+        ChatReads(settings).markRead("runde-Forum", 1)
+        inbox.updateRead()
+        assertEquals(1, inbox.state.value.unread)
         now = Instant.parse("2027-01-08T12:00:00Z")
         inbox.markSeen()
         assertEquals(0, inbox.state.value.unread)

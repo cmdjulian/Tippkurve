@@ -68,6 +68,17 @@ internal class KeyboardScroll {
 
     /** True during a click into a text field, which then keeps the focus. */
     var isTextFieldClick = false
+
+    /** True while the user writes text, in which spaces and arrows have another meaning. */
+    var isTyping = false
+
+    /** Leaves something within the page, such as an open chat, before the page itself. Returns false if there is nothing to leave. */
+    var onBack: (() -> Boolean)? = null
+
+    /** For a text field, which keeps these keys to itself otherwise. */
+    suspend fun scrollPage(down: Boolean) {
+        content?.scrollPages(if (down) PAGE else -PAGE)
+    }
 }
 
 internal val LocalKeyboardScroll = staticCompositionLocalOf<KeyboardScroll?> { null }
@@ -96,6 +107,11 @@ private val ScrollableState.viewportHeight: Int
         else -> 0
     }
 
+/** A chat starts at the bottom. */
+private val ScrollableState.isReversed: Boolean get() = this is LazyListState && layoutInfo.reverseLayout
+
+private suspend fun ScrollableState.scrollPages(pages: Float) = animateScrollBy(viewportHeight * if (isReversed) -pages else pages)
+
 private suspend fun ScrollableState.scrollToEdge(end: Boolean) {
     when (this) {
         is LazyListState -> animateScrollToItem(if (end) layoutInfo.totalItemsCount else 0)
@@ -121,13 +137,13 @@ internal fun Modifier.keyNavigation(scroll: KeyboardScroll, enabled: Boolean = t
 
     fun scrollBy(pages: Float): Boolean {
         val content = scroll.content ?: return false
-        scope.launch { content.animateScrollBy(content.viewportHeight * pages) }
+        scope.launch { content.scrollPages(pages) }
         return true
     }
 
     fun scrollToEdge(end: Boolean): Boolean {
         val content = scroll.content ?: return false
-        scope.launch { content.scrollToEdge(end) }
+        scope.launch { content.scrollToEdge(end != content.isReversed) }
         return true
     }
 
@@ -153,7 +169,7 @@ internal fun Modifier.keyNavigation(scroll: KeyboardScroll, enabled: Boolean = t
         enabled && it.type == KeyEventType.KeyDown && it.isShortcut && onKey(it)
     }.onKeyEvent { event ->
         enabled && event.type == KeyEventType.KeyDown &&
-            (onKey(event) || (!event.isShortcut && !event.isAltPressed && navigate(event)))
+            (onKey(event) || (!event.isShortcut && !event.isAltPressed && !scroll.isTyping && navigate(event)))
     }
         .pointerInput(enabled) {
             // A click would leave the frame for the keyboard focus behind.

@@ -1,5 +1,6 @@
 package io.github.cmdjulian.tippkurve.reminder
 
+import io.github.cmdjulian.tippkurve.chat.ChatReads
 import io.github.cmdjulian.tippkurve.kicktipp.ChatMessage
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTips
@@ -10,7 +11,8 @@ import kotlin.test.assertEquals
 class ChatNewsTest {
     private val delivery = FakeDelivery()
     private val repository = FakeRepository(mapOf(Community("runde", "Runde") to OwnTips(1, emptyList())))
-    private val news = ChatNews(MapSettings(), repository, delivery)
+    private val settings = MapSettings()
+    private val news = ChatNews(settings, repository, delivery)
 
     private fun messages(vararg texts: String) = texts.mapIndexed { index, text -> ChatMessage(index + 1L, "Ben", text, isOwn = text == "ich") }
 
@@ -65,5 +67,38 @@ class ChatNewsTest {
         news.enable(true)
         news.check()
         assertEquals(emptyList(), delivery.messages)
+    }
+
+    @Test
+    fun keepsQuietAboutWhatTheUserReadsOrMuted(): Unit = runTest {
+        news.enable(true)
+        forum("a")
+        news.check()
+        val reads = ChatReads(settings)
+        reads.markRead("runde-Forum", 2)
+        forum("a", "b")
+        news.check()
+        ChatReads.visible = "runde-Forum"
+        forum("a", "b", "c")
+        news.check()
+        ChatReads.visible = null
+        reads.setMuted("runde-Forum", true)
+        forum("a", "b", "c", "d")
+        news.check()
+        assertEquals(emptyList(), delivery.messages)
+        reads.setMuted("runde-Forum", false)
+        forum("a", "b", "c", "d", "e")
+        news.check()
+        assertEquals(listOf("Runde: Forum\nBen: e"), delivery.messages)
+    }
+
+    @Test
+    fun tellsAboutAChatThatSomebodyStarted(): Unit = runTest {
+        news.enable(true)
+        forum("a")
+        news.check()
+        repository.chats += "Ben" to messages("hi")
+        news.check()
+        assertEquals(listOf("Runde: Ben\nBen: hi"), delivery.messages)
     }
 }
