@@ -7,6 +7,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.MatchdayNames
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,7 +80,11 @@ internal class LeagueViewModel(private val repository: LeagueRepository) : ViewM
         if (this.refreshes != null && this.refreshes != refreshes) {
             outdated += LeagueSection.entries
             mutableState.update {
-                it.copy(days = it.days.filterKeys { day -> day == it.matchday }, tables = it.tables.filterKeys { path -> path == it.tablePath })
+                // Without the current matchday there would be no way to leave one that cannot be loaded.
+                it.copy(
+                    days = it.days.filterKeys { day -> day == it.matchday || day == it.currentMatchday },
+                    tables = it.tables.filterKeys { path -> path == it.tablePath },
+                )
             }
         }
         this.refreshes = refreshes
@@ -166,6 +171,7 @@ internal class LeagueViewModel(private val repository: LeagueRepository) : ViewM
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive() // Closing the archive can still fail after a newer load has replaced this one.
                 outdated += section
                 val message = describe(e)
                 mutableState.update { it.copy(errors = it.errors + (section to message)) }
@@ -183,6 +189,7 @@ internal class LeagueViewModel(private val repository: LeagueRepository) : ViewM
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive()
                 RuleExplanation(rule, error = describe(e))
             }
             mutableState.update { it.copy(explanation = explanation) }

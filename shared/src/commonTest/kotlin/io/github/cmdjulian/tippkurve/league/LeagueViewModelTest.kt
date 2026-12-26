@@ -1,12 +1,15 @@
 package io.github.cmdjulian.tippkurve.league
 
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -135,5 +138,38 @@ class LeagueViewModelTest {
         pages.pages.clear()
         viewModel.explain(rule)
         assertNotNull(until { it.explanation?.error != null }.explanation)
+    }
+
+    @Test
+    fun leavesABrokenMatchdayAfterARefresh(): Unit = runTest {
+        viewModel.show(0)
+        until { it.day != null }
+        pages.pages.remove(third)
+        viewModel.selectMatchday(3)
+        until { it.errors.isNotEmpty() }
+        viewModel.show(1)
+        until { it.errors.isNotEmpty() }
+        assertEquals(3, state.nextMatchday)
+        assertEquals(3, state.switcher?.matchday)
+        viewModel.step(-1)
+        assertEquals(2, state.day?.matchday)
+    }
+
+    @Test
+    fun ignoresWhatACancelledLoadReports(): Unit = runTest {
+        val season = FakePages(
+            "/runde/tippspielplan?tippsaisonId=4" to matchdayPage(2, isFinished = true),
+            "/runde/tippspielplan?tippsaisonId=4&spieltagIndex=3" to matchdayPage(3, isFinished = true),
+        )
+        val archive = LeagueViewModel(LeagueRepository("runde", "4", season.http))
+        archive.show(0)
+        archive.state.first { it.day != null }
+        season.closing = HttpStatusCode.ServiceUnavailable
+        season.onClose = { archive.selectMatchday(2) } // The user goes back while the archive is being closed.
+        archive.selectMatchday(3)
+        season.closed.await()
+        archive.state.first { it.matchday == 2 }
+        repeat(20) { withContext(Dispatchers.Default) { delay(10) } }
+        assertEquals(emptyMap(), archive.state.value.errors)
     }
 }

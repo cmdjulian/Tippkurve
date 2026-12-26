@@ -10,7 +10,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,13 +29,22 @@ import io.github.cmdjulian.tippkurve.home.Panel
 import io.github.cmdjulian.tippkurve.home.germanTime
 import io.github.cmdjulian.tippkurve.kicktipp.stageOf
 import io.github.cmdjulian.tippkurve.race.LiveBadge
+import kotlinx.coroutines.delay
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 /** The matches of one matchday, with a card for every day. */
 @Composable
 internal fun FixturesPanel(day: FixtureDay) {
     if (day.fixtures.isEmpty()) return Message("Für diesen Spieltag gibt es noch keine Spiele.")
-    val dates = remember(day) { fixtureDates(day.fixtures, germanTime(Clock.System.now())) }
+    // The page can stay open past midnight, when "today" becomes "yesterday".
+    val now by produceState(germanTime(Clock.System.now())) {
+        while (true) {
+            delay(1.minutes)
+            value = germanTime(Clock.System.now())
+        }
+    }
+    val dates = remember(day, now) { fixtureDates(day.fixtures, now) }
     // Usually all matches have the same rule, which the rules explain.
     val hasSeveralRules = day.fixtures.distinctBy(Fixture::rule).size > 1
     // Every matchday starts at the top.

@@ -7,12 +7,19 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CompletableDeferred
 
 /** Kicktipp with the given pages, shortened from real ones, by path. Everything else does not exist. */
 internal class FakePages(vararg pages: Pair<String, String>) {
     val pages = pages.toMap().toMutableMap()
     val requests = mutableListOf<String>()
     var loggedIn = true
+
+    /** What closing an archived season answers. */
+    var closing = HttpStatusCode.OK
+    var onClose: () -> Unit = {}
+    val closed = CompletableDeferred<Unit>()
 
     val http = KicktippHttp(
         HttpClient(
@@ -21,7 +28,12 @@ internal class FakePages(vararg pages: Pair<String, String>) {
                 requests += path
                 when {
                     !loggedIn -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "/info/profil/login"))
-                    "archivClose" in path -> respond("")
+
+                    "archivClose" in path -> {
+                        onClose()
+                        respond("", closing).also { if (!closing.isSuccess()) closed.complete(Unit) }
+                    }
+
                     else -> this@FakePages.pages[path]?.let { respond(it) } ?: respond("", HttpStatusCode.NotFound)
                 }
             },
