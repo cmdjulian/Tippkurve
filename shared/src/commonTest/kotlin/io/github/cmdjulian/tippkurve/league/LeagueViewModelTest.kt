@@ -1,15 +1,20 @@
 package io.github.cmdjulian.tippkurve.league
 
+import androidx.lifecycle.viewModelScope
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -17,6 +22,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+/** Unlike the unconfined ones, it can also be asked to dispatch, which happens if work ends on another thread. */
+private object InPlace : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LeagueViewModelTest {
@@ -30,16 +40,25 @@ class LeagueViewModelTest {
         "/runde/spielregeln" to rulesPage,
         "/runde/punkteregelerklaerung/7" to explanationPage,
     )
+    private val archive = FakePages(
+        "/runde/tippspielplan?tippsaisonId=4" to matchdayPage(2, isFinished = true),
+        "/runde/tippspielplan?tippsaisonId=4&spieltagIndex=3" to matchdayPage(3, isFinished = true),
+    )
+    private val archiveViewModel = LeagueViewModel(LeagueRepository("runde", "4", archive.http))
     private val viewModel = LeagueViewModel(LeagueRepository("runde", null, pages.http))
     private val state get() = viewModel.state.value
 
     private suspend fun until(condition: (LeagueState) -> Boolean) = viewModel.state.first(condition)
 
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(InPlace)
 
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown(): Unit = runTest {
+        // Nothing may still run while another test changes the main dispatcher.
+        listOf(viewModel, archiveViewModel).forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun startsWithTheCurrentMatchdayAndKeepsWhatIsLoaded(): Unit = runTest {
@@ -157,19 +176,14 @@ class LeagueViewModelTest {
 
     @Test
     fun ignoresWhatACancelledLoadReports(): Unit = runTest {
-        val season = FakePages(
-            "/runde/tippspielplan?tippsaisonId=4" to matchdayPage(2, isFinished = true),
-            "/runde/tippspielplan?tippsaisonId=4&spieltagIndex=3" to matchdayPage(3, isFinished = true),
-        )
-        val archive = LeagueViewModel(LeagueRepository("runde", "4", season.http))
-        archive.show(0)
-        archive.state.first { it.day != null }
-        season.closing = HttpStatusCode.ServiceUnavailable
-        season.onClose = { archive.selectMatchday(2) } // The user goes back while the archive is being closed.
-        archive.selectMatchday(3)
-        season.closed.await()
-        archive.state.first { it.matchday == 2 }
+        archiveViewModel.show(0)
+        archiveViewModel.state.first { it.day != null }
+        archive.closing = HttpStatusCode.ServiceUnavailable
+        archive.onClose = { archiveViewModel.selectMatchday(2) } // The user goes back while the archive is being closed.
+        archiveViewModel.selectMatchday(3)
+        archive.closed.await()
+        archiveViewModel.state.first { it.matchday == 2 }
         repeat(20) { withContext(Dispatchers.Default) { delay(10) } }
-        assertEquals(emptyMap(), archive.state.value.errors)
+        assertEquals(emptyMap(), archiveViewModel.state.value.errors)
     }
 }

@@ -60,7 +60,7 @@ internal object KicktippParser {
             matchday = currentMatchday(document),
             tips = tips,
             title = document.selectFirst(".pagetitle")?.text()?.trim().orEmpty(),
-            isAdmin = document.select("nav a").any { it.attr("href").endsWith("/spielleiter/") },
+            isAdmin = isAdmin(document),
         )
     }
 
@@ -82,6 +82,11 @@ internal object KicktippParser {
         if (!fields.map { it.first }.containsAll(changes.keys)) return null
         return TipForm(form.attr("action"), currentMatchday(document), fields)
     }
+
+    fun isAdmin(html: String): Boolean = isAdmin(Ksoup.parse(html))
+
+    /** Only whoever manages the group has a link to that area in the menu of every page. */
+    private fun isAdmin(document: Document): Boolean = document.select("nav a").any { it.attr("href").endsWith("/spielleiter/") }
 
     /** Like a browser, which sends the first option if none is selected. */
     private fun selectedValue(select: Element): String = (select.selectFirst("option[selected]") ?: select.selectFirst("option"))?.attr("value").orEmpty()

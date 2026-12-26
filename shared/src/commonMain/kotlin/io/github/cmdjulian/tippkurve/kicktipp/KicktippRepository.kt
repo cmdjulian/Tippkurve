@@ -53,7 +53,7 @@ internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHt
         // Kicktipp reopens the last used tab, which can be the bonus questions. Ask for the matches explicitly.
         val current = matchday ?: parse(html, KicktippParser::currentMatchday)
         return parse(http.page("/$community/tippabgabe${query(current)}"), KicktippParser::ownTips)
-            ?: OwnTips(current, emptyList())
+            ?: OwnTips(current, emptyList(), isAdmin = parse(html, KicktippParser::isAdmin))
     }
 
     override suspend fun saveTips(community: String, matchday: Int, tips: Map<String, Score?>): OwnTips {

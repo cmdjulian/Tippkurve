@@ -101,4 +101,12 @@ class SaveTipsTest {
         }
         assertTrue(site.posts.isEmpty())
     }
+
+    @Test
+    fun knowsTheAdminOfAGroupWithoutMatches(): Unit = runTest {
+        fun repository(menu: String) =
+            WebKicktippRepository(KicktippHttp(HttpClient(MockEngine { respond("""<nav>$menu</nav><input name="spieltagIndex" value="1"/>""") })) { "" })
+        assertEquals(true, repository("""<a href="/runde/spielleiter/">Spielleiter</a>""").ownTips("runde").isAdmin)
+        assertEquals(false, repository("""<a href="/runde/tabellen">Tabelle</a>""").ownTips("runde").isAdmin)
+    }
 }
