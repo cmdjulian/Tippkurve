@@ -6,7 +6,7 @@
 - [ ] Maybe more notifications, each with its own switch: results of a matchday, a new place in the ranking
 
 ## Feature parity with Kicktipp
-- [ ] Create, find and join groups
+- [ ] Create and join a real group once: how Kicktipp answers is only known from the forms, not from saved pages
 - [ ] Chats: open the chat with a click on a notification, which so far just opens the app, and load older messages,
       for which the scripts of Kicktipp have to be looked at
 - [ ] "Wunschergebnis"

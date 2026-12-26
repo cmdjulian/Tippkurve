@@ -238,7 +238,19 @@ internal fun HomeScreen(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var choosingName by rememberSaveable { mutableStateOf(false) }
     var nameDeclined by rememberSaveable(state.community?.slug) { mutableStateOf(false) }
-    if (groupsOpen) GroupsSheet(onJoined = { groupsOpen = false }, onSessionExpired, onDismiss = { groupsOpen = false })
+    if (groupsOpen) {
+        GroupsSheet(
+            sessionKey,
+            onJoined = {
+                groupsOpen = false
+                selectedTab = HomeTab.Tips
+                history = emptyList()
+                viewModel.openJoined(it)
+            },
+            onSessionExpired,
+            onDismiss = { groupsOpen = false },
+        )
+    }
     if (settingsOpen) {
         SettingsDialog(
             state = state,
@@ -430,6 +442,7 @@ internal fun HomeScreen(
                                 viewModel = viewModel,
                                 chats = ChatAccess(sessionKey, viewModel.chatNews.reads, chatTarget, { chatTarget = null }, viewModel.inbox::updateRead),
                                 context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired, hooks) },
+                                onAddGroup = { groupsOpen = true },
                                 onOpenMatchday = {
                                     open(HomeTab.Tips, byLink = true)
                                     viewModel.selectMatchday(it)
@@ -460,6 +473,7 @@ private fun HomeContent(
     pickerKeys: PickerKeys,
     viewModel: HomeViewModel,
     chats: ChatAccess,
+    onAddGroup: () -> Unit,
     /** Null while no group is open. */
     context: PageContext?,
     onOpenMatchday: (Int) -> Unit,
@@ -475,7 +489,7 @@ private fun HomeContent(
 
         state.error != null -> Message(state.error, action = "Erneut versuchen", viewModel::refresh)
 
-        state.community == null -> CommunityPicker(state, lastSlug, pickerKeys, viewModel::selectCommunity)
+        state.community == null -> CommunityPicker(state, lastSlug, pickerKeys, onAddGroup, viewModel::selectCommunity)
 
         tab == HomeTab.Bonus -> BonusTab(state, viewModel)
 

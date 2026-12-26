@@ -48,6 +48,17 @@ class PageFormTest {
     }
 
     @Test
+    fun explainsAnOptionOnlyOnce() {
+        val row = """<form id="f"><div class="formrow"><div class="formlabel">Art</div><div class="formfield">
+            <div class="forminput"><input name="kind" type="radio" value="a"/></div><div class="formhelp">Nur für dich</div>
+            <div class="forminput"><input name="kind" type="radio" value="b"/></div><div class="formhelp">Für alle</div>
+            <div class="note"></div><div class="formhelp">Später änderbar</div></div></div></form>"""
+        val field = PageFormParser.form(row, "f", "/a")?.fields?.single()
+        assertEquals(listOf("Nur für dich", "Für alle"), field?.options?.map(FieldOption::help))
+        assertEquals("Später änderbar", field?.help)
+    }
+
+    @Test
     fun sendsWhatABrowserWould() {
         val unchanged = listOf("season" to "7", "_invite" to "on", "join" to "all", "invite" to "true", "size" to "2", "text" to "Hallo", "days" to "3")
         assertEquals(unchanged + ("save" to ""), form.filledIn(emptyMap()))
@@ -69,6 +80,9 @@ class PageFormTest {
         assertEquals("/a/b?d=1", PageFormParser.resolve("?d=1", "/a/b?x=1"))
         assertEquals("/a/b?x=1", PageFormParser.resolve("", "/a/b?x=1"))
         assertEquals("/c", PageFormParser.resolve("/c", "/a/b"))
+        assertEquals("/c", PageFormParser.resolve("https://www.kicktipp.de/c", "/a/b"))
+        assertEquals("https://example.org/c", PageFormParser.resolve("https://example.org/c", "/a/b"))
+        assertEquals("https://www.kicktipp.de.example.org/c", PageFormParser.resolve("https://www.kicktipp.de.example.org/c", "/a/b"))
         assertNull(PageFormParser.form(html, "other", "/a"))
     }
 

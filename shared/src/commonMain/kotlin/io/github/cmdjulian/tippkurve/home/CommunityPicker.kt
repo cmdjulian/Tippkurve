@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,12 +43,16 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.cmdjulian.tippkurve.brandButtonColors
 import io.github.cmdjulian.tippkurve.highlightOnRed
 import io.github.cmdjulian.tippkurve.kicktipp.Community
+import io.github.cmdjulian.tippkurve.ui.AppIcon
+import io.github.cmdjulian.tippkurve.ui.AppIconImage
 import io.github.cmdjulian.tippkurve.ui.BackHandler
 import io.github.cmdjulian.tippkurve.ui.ChevronButton
 import io.github.cmdjulian.tippkurve.ui.ChevronDirection
@@ -67,14 +74,45 @@ internal class PickerKeys {
 
 /** [lastSlug] is the group the user comes from, which the carousel starts with. */
 @Composable
-internal fun CommunityPicker(state: HomeState, lastSlug: String?, keys: PickerKeys, onSelect: (Community) -> Unit) {
+internal fun CommunityPicker(state: HomeState, lastSlug: String?, keys: PickerKeys, onAddGroup: () -> Unit, onSelect: (Community) -> Unit) {
     if (state.communities.isEmpty()) {
-        if (!state.loading) Message("In deinem Kicktipp-Profil wurde keine Tipprunde gefunden.")
+        if (!state.loading) NoCommunity(keys, onAddGroup)
         return
     }
     val last = state.communities.find { it.slug == lastSlug }
     BackHandler(enabled = last != null) { last?.let(onSelect) }
     CommunityCarousel(state, lastSlug, keys, onSelect)
+}
+
+@Composable
+private fun NoCommunity(keys: PickerKeys, onAddGroup: () -> Unit) {
+    val add by rememberUpdatedState(onAddGroup)
+    DisposableEffect(keys) {
+        keys.onKey = { event -> (event.key == Key.Enter || event.key == Key.NumPadEnter).also { if (it) add() } }
+        onDispose { keys.onKey = { false } }
+    }
+    // Scrollable, so that pull to refresh works here as well.
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(
+                Modifier.fillParentMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Noch keine Tipprunde", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                Text(
+                    "Tritt einer Runde bei oder gründe deine eigene.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Button(onAddGroup, colors = brandButtonColors()) {
+                    AppIconImage(AppIcon.Add, MaterialTheme.colorScheme.onPrimaryContainer, size = 20.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Neue Runde")
+                }
+            }
+        }
+    }
 }
 
 @Composable

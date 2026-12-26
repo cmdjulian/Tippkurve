@@ -24,7 +24,9 @@ internal object KicktippParser {
         .mapNotNull { link ->
             val slug = communityPath.find(link.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
             val name = (link.selectFirst("div.menu-title-mit-tippglocke") ?: link).text().trim()
-            Community(slug, name).takeIf { slug !in reservedPaths && normalize(slug) == normalize(name) }
+            // The menu of the profile only lists groups. Elsewhere, only the name tells a group from other links.
+            val isListed = name.isNotEmpty() && link.closest(".pagecontent .menu") != null
+            Community(slug, name).takeIf { slug !in reservedPaths && (isListed || normalize(slug) == normalize(name)) }
         }
         .distinctBy(Community::slug)
 

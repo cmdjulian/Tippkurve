@@ -278,11 +278,10 @@ internal fun InboxButton(unread: Int, onClick: () -> Unit) {
     }
 }
 
-/** The name of the group, which opens its seasons and leads to the other groups. Without seasons it does so directly. */
+/** The name of the group, which opens its seasons and leads to the other groups, or to new ones. Without seasons it does so directly. */
 @Composable
 private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, onChangeCommunity: () -> Unit) {
     val hasSeasons = state.archivedSeasons.isNotEmpty()
-    val hasOthers = state.communities.size > 1
     // While the seasons still load, the menu opens as well and shows them as soon as they are there.
     val skipsMenu = !hasSeasons && state.seasonOverview != null && state.seasonOverview.latestArchivedSeasonId == null
     var isOpen by remember { mutableStateOf(false) }
@@ -295,7 +294,6 @@ private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, 
             Modifier
                 .clip(RoundedCornerShape(14.dp))
                 .clickable(
-                    enabled = hasSeasons || hasOthers,
                     onClickLabel = if (skipsMenu) "Runde wechseln" else "Saison oder Runde wechseln",
                 ) { if (skipsMenu) onChangeCommunity() else isOpen = true }
                 .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -310,13 +308,13 @@ private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (hasSeasons || hasOthers) Chevron(ChevronDirection.Down, MaterialTheme.colorScheme.primary, size = 14.dp)
+            Chevron(ChevronDirection.Down, MaterialTheme.colorScheme.primary, size = 14.dp)
         }
         Menu(isOpen, onDismiss = { isOpen = false }) {
             Column(Modifier.width(264.dp).padding(horizontal = 8.dp)) {
                 if (hasSeasons) SeasonRows(state) { closing { if (it != state.season) onSelectSeason(it) } }
-                if (hasSeasons && hasOthers) HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.extraColors.cardBorder)
-                if (hasOthers) ActionRow(AppIcon.Switch, "Runde wechseln") { closing(onChangeCommunity) }
+                if (hasSeasons) HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.extraColors.cardBorder)
+                ActionRow(AppIcon.Switch, "Runde wechseln") { closing(onChangeCommunity) }
             }
         }
     }
@@ -453,16 +451,15 @@ internal fun MenuContent(
     }
 }
 
-/** The name of the group, which leads to the other ones. */
+/** The name of the group, which leads to the other ones and to new ones. */
 @Composable
 private fun MenuTitle(state: HomeState, actions: MenuActions) {
-    val canChange = state.communities.size > 1
     Row(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = canChange, onClickLabel = "Runde wechseln", onClick = actions.onChangeCommunity)
+            .clickable(onClickLabel = "Runde wechseln", onClick = actions.onChangeCommunity)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -475,7 +472,7 @@ private fun MenuTitle(state: HomeState, actions: MenuActions) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (canChange) AppIconImage(AppIcon.Switch, MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp)
+        AppIconImage(AppIcon.Switch, MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp)
     }
 }
 

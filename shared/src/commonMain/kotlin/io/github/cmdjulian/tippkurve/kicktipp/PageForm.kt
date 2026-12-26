@@ -2,6 +2,7 @@ package io.github.cmdjulian.tippkurve.kicktipp
 
 import com.fleeksoft.ksoup.Ksoup
 import com.fleeksoft.ksoup.nodes.Element
+import io.github.cmdjulian.tippkurve.login.KICKTIPP_URL
 
 internal enum class FieldKind { Text, Multiline, Select, Radio, Checkbox }
 
@@ -112,7 +113,9 @@ internal object PageFormParser {
             name = name,
             kind = kind,
             label = row?.selectFirst(".formlabel")?.text()?.trim().orEmpty().ifEmpty { labelOf(first, form) },
-            help = row?.selectFirst(".formfield")?.children()?.filter { it.hasClass("formhelp") }?.joinToString(" ") { it.text().trim() }?.trim().orEmpty(),
+            help = row?.selectFirst(".formfield")?.children()?.filter { it.hasClass("formhelp") }?.map { it.text().trim() }
+                // What explains a single option belongs there.
+                ?.filter { text -> options.none { it.help == text } }?.joinToString(" ")?.trim().orEmpty(),
             values = values,
             options = options,
             maxLength = first.attr("maxlength").toIntOrNull(),
@@ -129,8 +132,14 @@ internal object PageFormParser {
     /** Like a browser: a link without a slash at the start belongs next to the page at [path]. */
     fun resolve(link: String, path: String): String = when {
         link.isEmpty() -> path
+
+        // Links to other sites stay as they are, and KicktippHttp refuses to send anything there.
+        "://" in link.substringBefore('?') -> if (link.startsWith("$KICKTIPP_URL/")) link.removePrefix(KICKTIPP_URL) else link
+
         link.startsWith("/") -> link
+
         link.startsWith("?") -> path.substringBefore('?') + link
+
         else -> path.substringBefore('?').substringBeforeLast('/') + "/" + link
     }
 }
