@@ -56,10 +56,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.admin.AdminPage
+import io.github.cmdjulian.tippkurve.admin.AdminViewModel
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.autostart
 import io.github.cmdjulian.tippkurve.chat.ChatPage
 import io.github.cmdjulian.tippkurve.groups.GroupsSheet
+import io.github.cmdjulian.tippkurve.inbox.InboxEntry
 import io.github.cmdjulian.tippkurve.inbox.InboxSheet
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
 import io.github.cmdjulian.tippkurve.league.LeaguePage
@@ -155,6 +157,7 @@ internal fun HomeScreen(
             viewModel.reminders.clear()
             viewModel.chatNews.clear()
             viewModel.inbox.clear()
+            AdminViewModel.forgetAll()
             onLogout()
         }
     }
@@ -195,13 +198,19 @@ internal fun HomeScreen(
         }
     }
     if (inboxOpen) {
-        InboxSheet(
-            inbox,
-            onOpen = { entry ->
-                inboxOpen = false
+        fun openEntry(entry: InboxEntry) {
+            // Before the group changes, because the question is about this one.
+            if (!hooks.onLeave { openEntry(entry) }) {
                 state.communities.find { it.slug == entry.community && it != state.community }?.let(viewModel::selectCommunity)
                 open(if (entry.topic?.toIntOrNull() == null) HomeTab.Bonus else HomeTab.Tips, byLink = true)
                 entry.topic?.toIntOrNull()?.takeIf { state.community?.slug == entry.community && state.season == null }?.let(viewModel::selectMatchday)
+            }
+        }
+        InboxSheet(
+            inbox,
+            onOpen = {
+                inboxOpen = false
+                openEntry(it)
             },
             onDismiss = { inboxOpen = false },
         )

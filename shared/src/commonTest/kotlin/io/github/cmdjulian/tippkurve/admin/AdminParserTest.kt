@@ -37,6 +37,7 @@ class AdminParserTest {
         assertEquals(AdminLink("Profil", "$KICKTIPP_URL/profil", isExternal = true), parser.link("/profil", "Profil", path))
         assertEquals(AdminLink("Datei", "$KICKTIPP_URL/runde/spielleiter/datenexport", isExternal = true), parser.link("datenexport", "Datei", path))
         assertEquals(AdminLink("Mehr", "https://example.org/", isExternal = true), parser.link("https://example.org/", "Mehr", path))
+        assertEquals(AdminLink("Mehr", "$KICKTIPP_URL.example.org/", isExternal = true), parser.link("$KICKTIPP_URL.example.org/", "Mehr", path))
         assertEquals("Chats", parser.link("chats", "", path)?.text)
         assertEquals(true, parser.link("punkteregelanlegen", "Neu", path)?.isAdd)
         assertNull(parser.link("javascript:void(0)", "Mehr", path))
@@ -208,5 +209,13 @@ class AdminParserTest {
         val entries = entryPoints(menu, "runde")
         assertEquals(listOf("mitgliederliste", "chats", "neuigkeiten", "Design"), entries.map { it.link.text })
         assertEquals(listOf(AdminTopic.Members, AdminTopic.Settings, AdminTopic.Settings, AdminTopic.Website), entries.map(AdminEntryPoint::topic))
+    }
+
+    @Test
+    fun readsWhereAFormLeads() {
+        fun action(address: String) = parse("""<form action="$address" method="post"><input name="a"/></form>""").forms.single().form.action
+        assertEquals("/runde/spielleiter/chats", action("$KICKTIPP_URL/runde/spielleiter/chats"))
+        assertEquals("/runde/spielleiter/chats", action("chats"))
+        assertNull(adminPage(action("https://example.org/runde/spielleiter/chats"), "runde"))
     }
 }

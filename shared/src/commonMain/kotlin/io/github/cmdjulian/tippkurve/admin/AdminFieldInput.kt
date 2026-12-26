@@ -183,9 +183,21 @@ private fun AdminTextField(field: FormField, value: String, label: String, enabl
     val text = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
-    LaunchedEffect(value) { if (text.text.toString() != value) text.setTextAndPlaceCursorAtEnd(value) }
+    // What was typed comes back as the value a moment later, and must not replace what was typed since.
+    val typed = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(value, enabled) {
+        if (value != typed.value && text.text.toString() != value) {
+            typed.value = null
+            text.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
     LaunchedEffect(text) {
-        snapshotFlow { text.text.toString() }.collect { if (it != currentValue) currentOnChange(it) }
+        snapshotFlow { text.text.toString() }.collect {
+            if (it != currentValue) {
+                typed.value = it
+                currentOnChange(it)
+            }
+        }
     }
     BasicTextField(
         state = text,

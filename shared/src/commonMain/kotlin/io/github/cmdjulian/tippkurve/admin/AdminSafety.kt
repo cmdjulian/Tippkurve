@@ -12,7 +12,8 @@ internal object AdminSafety {
     )
     private val lossWords = Regex("l(ö|oe)sch|entfern|verloren", RegexOption.IGNORE_CASE)
     private val savingWords = Regex("speicher|übernehm|änder(n|ung)", RegexOption.IGNORE_CASE)
-    private val harmlessButtons = Regex("^(weiter|zurück|abbrechen|suchen?|filtern|anzeigen|auswählen|vorschau)\\b.*", RegexOption.IGNORE_CASE)
+    private val cancelButtons = Regex("^(zurück|abbrechen)\\b.*", RegexOption.IGNORE_CASE)
+    private val harmlessButtons = Regex("^(weiter|suchen?|filtern|anzeigen|auswählen|vorschau)\\b.*", RegexOption.IGNORE_CASE)
 
     /** Lists, and forms that change nothing before they are sent. */
     private val viewingPages = Regex(".*(liste|listepassiv|aendern|anlegen|auswahl|anzeigen|einstellungen|verwaltung|suche|uebersicht)")
@@ -53,10 +54,12 @@ internal object AdminSafety {
     /** [page] and [action] are the pages with the form and behind it. */
     fun riskOfButton(button: FormButton?, isPost: Boolean, page: String, action: String): Risk = when {
         button != null && (isDestructive(button.text) || isDestructive(button.name)) -> Risk.Destructive
-        button != null && harmlessButtons.matches(button.text) -> Risk.None
+        button != null && cancelButtons.matches(button.text) -> Risk.None
         isDestructive(page) || isDestructive(action) -> Risk.Destructive
+        button != null && harmlessButtons.matches(button.text) -> Risk.None
         movesGroup(page) -> Risk.Unknown
-        !isPost || (button != null && isSaving(button)) -> Risk.None
+        !isPost -> riskOfLink("", action)
+        button != null && isSaving(button) -> Risk.None
         else -> Risk.Unknown
     }
 

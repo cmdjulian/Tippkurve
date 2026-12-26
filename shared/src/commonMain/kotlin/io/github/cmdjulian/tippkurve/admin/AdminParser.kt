@@ -62,7 +62,7 @@ internal class AdminParser(private val community: String) {
     /** Null for what is not a link to another page. */
     fun link(address: String, text: String, path: String, subject: String? = null): AdminLink? {
         if (address.isBlank() || address.startsWith("#") || (':' in address.substringBefore('/') && !address.startsWith("https://"))) return null
-        val local = address.trim().removePrefix(KICKTIPP_URL).ifEmpty { "/" }
+        val local = local(address)
         if (local.startsWith("https://")) return AdminLink(text, local, isExternal = true)
         if (local.startsWith("//")) return AdminLink(text, "https:$local", isExternal = true)
         val target = PageFormParser.resolve(local, path).substringBefore('#')
@@ -80,6 +80,9 @@ internal class AdminParser(private val community: String) {
         )
     }
 
+    private fun local(address: String): String =
+        address.trim().let { if ("$it/".startsWith("$KICKTIPP_URL/")) it.removePrefix(KICKTIPP_URL).ifEmpty { "/" } else it }
+
     /** Several lists of links in a row look like one. */
     private fun List<AdminBlock>.merged(): List<AdminBlock> = fold(emptyList()) { blocks, next ->
         val last = blocks.lastOrNull()
@@ -90,7 +93,7 @@ internal class AdminParser(private val community: String) {
     private inner class Reader(private val path: String, private val form: Element? = null, private val fields: PageForm? = null) {
         /** The options of a radio button are one field, even if they are far apart. */
         private val seen = mutableSetOf<String>()
-        private var forms = 0
+        private val forms = mutableListOf<String>()
         val errors = mutableMapOf<String, String>()
 
         fun walk(parent: Element): List<AdminBlock> {
@@ -206,7 +209,10 @@ internal class AdminParser(private val community: String) {
 
         private fun readForm(element: Element): List<AdminBlock> {
             val parsed = PageFormParser.parse(element, path).corrected(element)
-            val key = parsed.id.ifEmpty { "form" } + (forms++).let { if (it == 0) "" else "$it" }
+            // Only counted among those of the same name, so that what was typed stays if another form comes or goes.
+            val name = parsed.id.ifEmpty { "form" }
+            val key = name + forms.count { it == name }.let { if (it == 0) "" else "$it" }
+            forms += name
             val reader = Reader(path, element, parsed)
             val content = reader.walk(element).merged()
             // The website also uses forms for the layout of pages without anything to change.
@@ -364,7 +370,7 @@ internal class AdminParser(private val community: String) {
         val inputs = element.select("input[name], select[name]")
         val lists = inputs.filter { it.tagName() == "select" && it.hasAttr("multiple") }.associateBy { it.attr("name") }
         return copy(
-            action = action.removePrefix(KICKTIPP_URL),
+            action = local(element.attr("action")).takeIf { "://" in element.attr("action") } ?: action,
             // A browser does not send them either.
             hidden = inputs.filter { it.attr("type") == "hidden" && !it.hasAttr("disabled") }.map { it.attr("name") to it.attr("value") },
             fields = fields.map { field ->

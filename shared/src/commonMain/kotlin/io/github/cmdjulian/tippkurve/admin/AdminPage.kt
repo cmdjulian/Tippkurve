@@ -111,6 +111,9 @@ internal fun AdminPage(context: PageContext) {
 
     val open = { link: AdminLink, inPlace: Boolean -> if (link.isExternal) browser.openUri(link.target) else area.open(link, inPlace) }
     val page = state.visit.page
+    // Not for a risky link, because the browser would follow it as well. If it led to a form, nothing has happened yet.
+    val mayFollow = state.visit.link.risk == Risk.None || page?.forms.orEmpty().isNotEmpty()
+    val browserPath = (page?.path ?: state.visit.link.target).takeIf { mayFollow }
     val positions = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!state.isOverview) {
@@ -118,10 +121,7 @@ internal fun AdminPage(context: PageContext) {
                 state,
                 onBack = { area.back() },
                 onSave = area::save,
-                // Not before a risky link was followed, because the browser would follow it as well.
-                onBrowser = (page?.path ?: state.visit.link.target.takeIf { state.visit.link.risk == Risk.None })?.let { path ->
-                    { browser.openUri(KICKTIPP_URL + path) }
-                },
+                onBrowser = browserPath?.let { { browser.openUri(KICKTIPP_URL + it) } },
             )
         }
         val message = state.message ?: state.error?.takeIf { page != null }?.let { AdminMessage(it, NoticeKind.Error) }
@@ -159,11 +159,10 @@ private fun AdminHeader(state: AdminState, onBack: () -> Unit, onSave: () -> Uni
             val subject = listOfNotNull(link.subject, "Archiv".takeIf { link.isArchive }).filter { it != title }.joinToString(" · ")
             if (subject.isNotEmpty()) Text(subject, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val isSaving = state.visit.page?.forms.orEmpty().any { it.isSaving && state.visit.drafts[it.key].orEmpty().isNotEmpty() }
         when {
             state.isSending -> CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.5.dp)
 
-            state.changes > 0 && isSaving -> ActionIcon(
+            state.unsaved != null -> ActionIcon(
                 AppIcon.Check,
                 if (state.changes == 1) "Änderung speichern" else "${state.changes} Änderungen speichern",
                 Modifier.background(colors.primaryContainer, CircleShape),

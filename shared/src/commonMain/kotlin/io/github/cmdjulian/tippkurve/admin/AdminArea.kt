@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.cmdjulian.tippkurve.kicktipp.FormButton
 import io.github.cmdjulian.tippkurve.kicktipp.FormField
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippException
+import io.github.cmdjulian.tippkurve.kicktipp.PageForm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,9 +57,13 @@ internal data class AdminState(
 ) {
     val visit: AdminVisit get() = visits.last()
     val isOverview: Boolean get() = visits.size == 1
-    val changes: Int get() = visit.page?.forms.orEmpty().sumOf { form ->
-        form.effective(visit.drafts[form.key].orEmpty()).keys.count { it in visit.drafts[form.key].orEmpty() }
-    }
+    val changes: Int get() = visit.page?.forms.orEmpty().sumOf(::changesOf)
+
+    /** What was changed in [form] and still counts after the choices that were made. */
+    fun changesOf(form: AdminBlock.Form): Int = visit.drafts[form.key].orEmpty().let { drafts -> form.effective(drafts).keys.count(drafts::containsKey) }
+
+    /** The next form that the check mark sends. */
+    val unsaved: AdminBlock.Form? get() = visit.page?.forms.orEmpty().find { it.isSaving && changesOf(it) > 0 }
 }
 
 /** The values that [drafts] lead to. */
@@ -91,10 +96,19 @@ internal class AdminArea(
     private val groupName: String,
     private val repository: AdminRepository,
 ) {
-    private val mutableState = MutableStateFlow(AdminState(listOf(AdminVisit(AdminLink("Spielleiter", "/$community/spielleiter/")))))
+    private val start = AdminState(listOf(AdminVisit(AdminLink("Spielleiter", "/$community/spielleiter/"))))
+    private val mutableState = MutableStateFlow(start)
     val state: StateFlow<AdminState> = mutableState.asStateFlow()
     private val current get() = mutableState.value
     private var loading: Job? = null
+    private var sending: Job? = null
+
+    /** After signing out, because the next user must not see anything of this one. */
+    fun forget() {
+        loading?.cancel()
+        sending?.cancel()
+        mutableState.value = start
+    }
 
     /** Loads the open page again and keeps what was changed on it, unless that could do something a second time. */
     fun refresh() {
@@ -248,9 +262,9 @@ internal class AdminArea(
         mutableState.update { it.copy(message = null, fieldErrors = it.fieldErrors - name) }
     }
 
-    /** Sends all changed forms that have a button for it, usually the only one of the page. */
+    /** Sends the changed form, usually the only one of the page. The check mark stays if there is another one. */
     fun save() {
-        val form = current.visit.page?.forms.orEmpty().find { it.isSaving && current.visit.drafts[it.key].orEmpty().isNotEmpty() } ?: return
+        val form = current.unsaved ?: return
         press(form, form.savingButton)
     }
 
@@ -308,17 +322,18 @@ internal class AdminArea(
     }
 
     /** What is ticked in a list, such as the members to remove. */
-    private fun AdminBlock.Form.chosen(changes: Map<String, List<String>>): List<String> = form.fields.filter { it.options.size > 1 || it.name in changes }
-        .filter { it.options.isNotEmpty() }
-        .flatMap { field ->
+    private fun AdminBlock.Form.chosen(changes: Map<String, List<String>>): List<String> {
+        val listed = content.filterIsInstance<AdminBlock.Table>().flatMap { it.rows }.flatMap { it.cells }.flatMap { it.fields }.map { it.name }.toSet()
+        return form.fields.filter { it.options.size > 1 || it.name in changes || it.name in listed }.flatMap { field ->
             (changes[field.name] ?: field.values).mapNotNull { value -> field.options.find { it.value == value }?.text?.takeIf(String::isNotEmpty) }
         }
+    }
 
     private fun send(form: AdminBlock.Form, changes: Map<String, List<String>>, button: FormButton?) {
         if (current.isSending) return
         loading?.cancel()
         mutableState.update { it.copy(isSending = true, isLoading = false, message = null, fieldErrors = emptyMap(), error = null) }
-        scope.launch {
+        sending = scope.launch {
             try {
                 // Saving loads the page before and afterwards.
                 val isVerifiable = !current.visit.isAnswer && current.visit.link.risk == Risk.None && !AdminSafety.movesGroup(page())
@@ -342,18 +357,33 @@ internal class AdminArea(
     private suspend fun save(form: AdminBlock.Form, changes: Map<String, List<String>>, button: FormButton?) {
         val link = current.visit.link
         val fresh = load(link).form(form.key) ?: throw FormChanged()
+        // Without a matchday or a season in the address, Kicktipp shows the current one, and that can be another one by now.
+        if (fresh.form.subjects != form.form.subjects) throw FormChanged()
         val pressed = if (button == null) null else fresh.form.buttons.find { it.name == button.name && it.text == button.text } ?: throw FormChanged()
-        val answer = afterSending { repository.send(fresh.form, changes, pressed, link.isArchive) }
+        val (answer, stored) = try {
+            afterSending { repository.send(fresh.form, changes, pressed, link.isArchive) } to afterSending { load(link) }
+        } catch (e: LeftAdminArea) {
+            throw UncertainResult(describe(e))
+        }
         val rejection = answer.form(form.key)?.errors.orEmpty()
-        val stored = afterSending { load(link) }
-        val missing = changes.filter { (name, values) -> stored.form(form.key)?.field(name)?.let { it.isEnabled && !it.hasTaken(values) } ?: true }
-        val said = answer.notices.filter { it.kind != NoticeKind.Info }.joinToString("\n", transform = AdminBlock.Notice::text)
+        val storedForm = stored.form(form.key)
+        // For example "Allen Spielen zuordnen", which Kicktipp no longer offers once it is done.
+        val gone = if (storedForm == null) emptySet() else changes.keys.filter { storedForm.field(it) == null }.toSet()
+        val missing = (changes - gone).filter { (name, values) -> storedForm?.field(name)?.let { it.isEnabled && !it.hasTaken(values) } ?: true }
+        fun said(kind: NoticeKind) = answer.notices.filter { it.kind == kind }.joinToString("\n", transform = AdminBlock.Notice::text)
         show(stored, current.visit.drafts.mapValues { (key, drafts) -> if (key == form.key) drafts.filterKeys(missing::containsKey) else drafts })
-        val message = if (missing.isEmpty() && !answer.hasErrors) {
-            AdminMessage(said.ifEmpty { "Gespeichert." }, NoticeKind.Success)
-        } else {
-            val labels = form.labels(missing.keys).joinToString().ifEmpty { "die Änderungen" }
-            AdminMessage(said.ifEmpty { "Kicktipp hat nicht übernommen: $labels" }, NoticeKind.Error)
+        val message = when {
+            missing.isNotEmpty() || answer.hasErrors -> {
+                val labels = form.labels(missing.keys).joinToString().ifEmpty { "die Änderungen" }
+                AdminMessage(said(NoticeKind.Error).ifEmpty { "Kicktipp hat nicht übernommen: $labels" }, NoticeKind.Error)
+            }
+
+            gone.isNotEmpty() -> {
+                val labels = form.labels(gone).joinToString().ifEmpty { "den Änderungen" }
+                AdminMessage("Abgeschickt. Kicktipp fragt nicht mehr nach: $labels. Prüfe, ob alles stimmt.", NoticeKind.Info)
+            }
+
+            else -> AdminMessage(said(NoticeKind.Success).ifEmpty { "Gespeichert." }, NoticeKind.Success)
         }
         mutableState.update { it.copy(message = message, fieldErrors = rejection) }
     }
@@ -379,19 +409,27 @@ internal class AdminArea(
         val known = current.visits.indexOfLast { it.link.target.substringBefore('?') == answer.path.substringBefore('?') }
         // Whatever Kicktipp shows right after a form, at the address of that form, only exists as its answer.
         val isAnswer = form.form.isPost && answer.path == form.form.action
+        val said = answer.notices.filter { it.kind != NoticeKind.Info }
+        // Without a word about it, Kicktipp usually shows a form again because something is wrong.
+        val isBack = isAnswer && answer.form(form.key) != null && said.isEmpty()
         mutableState.update { state ->
             val kept = if (isSamePage || known < 0) state.visits.dropLast(1) else state.visits.take(known)
-            val link = if (isSamePage) {
-                visit.link
-            } else {
-                state.visits.getOrNull(known)?.link
-                    ?: AdminLink(answer.title, answer.path, isArchive = visit.link.isArchive, subject = visit.link.subject)
+            val before = if (isSamePage) visit.link else state.visits.getOrNull(known)?.link
+            val link = when {
+                before != null && (before.target == answer.path || (isSamePage && isAnswer)) -> before
+
+                // It can be about another season or matchday than before, which then has to be the one that is loaded and saved.
+                else -> (before ?: AdminLink(answer.title, answer.path, subject = visit.link.subject)).copy(
+                    target = answer.path,
+                    risk = AdminSafety.riskOfLink(answer.title, adminPage(answer.path, community).orEmpty()),
+                    isArchive = visit.link.isArchive || before?.isArchive == true,
+                )
             }
             state.copy(visits = kept + AdminVisit(link, isAnswer = isAnswer, isRequested = true))
         }
-        // After a mistake, everything that was typed stays.
-        show(answer, if (isRejected && isSamePage) visit.drafts else emptyMap())
-        val said = answer.notices.filter { it.kind != NoticeKind.Info }
+        // After a mistake, everything that was typed stays, and what was typed in another form of the same page always does.
+        val others = if (isAnswer || answer.path == visit.page?.path) visit.drafts - form.key else emptyMap()
+        show(answer, others + if (isRejected || isBack) visit.drafts.filterKeys { it == form.key } else emptyMap())
         val message = when {
             isRejected -> AdminMessage(
                 said.joinToString("\n") { it.text }.ifEmpty { "Kicktipp hat das nicht angenommen. Prüfe deine Eingaben." },
@@ -418,6 +456,8 @@ internal class AdminArea(
         throw e
     } catch (e: FormChanged) {
         throw e
+    } catch (e: FormElsewhere) {
+        throw e
     } catch (e: KicktippException.NotLoggedIn) {
         throw e
     } catch (e: Exception) {
@@ -430,7 +470,7 @@ internal class AdminArea(
     private fun describe(error: Exception): String {
         if (error is KicktippException.NotLoggedIn) mutableState.update { it.copy(isSessionExpired = true) }
         return when (error) {
-            is KicktippException, is LeftAdminArea, is FormChanged, is UncertainResult -> error.message.orEmpty()
+            is KicktippException, is LeftAdminArea, is FormChanged, is FormElsewhere, is UncertainResult -> error.message.orEmpty()
             else -> "Keine Verbindung zu Kicktipp."
         }
     }
@@ -444,13 +484,33 @@ private fun FormField.accepts(values: List<String>) = options.isEmpty() || optio
 /** The order of ticks does not matter. */
 private fun FormField.isStored(values: List<String>): Boolean = this.values.sorted() == values.sorted()
 
-/** Kicktipp may write a number in another way or cut off spaces. */
+private val date = Regex("\\d{1,2}\\.\\d{1,2}\\.\\d{4}( \\d{1,2}:\\d{2})?")
+private val leadingZeros = Regex("\\b0+(?=\\d)")
+
+/** Kicktipp may write a number or a date in another way or cut off spaces. */
 private fun FormField.hasTaken(values: List<String>): Boolean {
-    fun normal(all: List<String>) = all.map { value -> value.trim().replace("\r\n", "\n").let { it.toIntOrNull()?.toString() ?: it } }.sorted()
+    fun normal(all: List<String>) = all.map { value ->
+        value.trim().replace("\r\n", "\n").let { if (date.matches(it)) it.replace(leadingZeros, "") else it.toIntOrNull()?.toString() ?: it }
+    }.sorted()
     return normal(this.values) == normal(values)
 }
 
+/** Which season, matchday, rule or member a form is about. */
+private val PageForm.subjects: List<Pair<String, String>>
+    get() = hidden.filter { (name, _) -> name.endsWith("Id", ignoreCase = true) || name.endsWith("Index", ignoreCase = true) }
+
 /** Keeps the open page and its changes while the user looks at something else. */
 internal class AdminViewModel(community: String, groupName: String) : ViewModel() {
-    val area = AdminArea(viewModelScope, community, groupName, AdminRepository(community))
+    val area = AdminArea(viewModelScope, community, groupName, AdminRepository(community)).also(areas::add)
+
+    override fun onCleared() {
+        areas -= area
+    }
+
+    companion object {
+        private val areas = mutableListOf<AdminArea>()
+
+        /** The view models outlast the session. */
+        fun forgetAll() = areas.forEach(AdminArea::forget)
+    }
 }

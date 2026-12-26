@@ -40,6 +40,8 @@ class AdminSafetyTest {
         assertEquals(Risk.Unknown, AdminSafety.riskOfButton(button("Name ändern"), true, "tipprundenameaendern", ""))
         assertEquals(Risk.Unknown, AdminSafety.riskOfButton(button("Einladen"), true, "einladunganlegen", ""))
         assertEquals(Risk.None, AdminSafety.riskOfButton(null, false, "mitgliederliste", ""))
+        assertEquals(Risk.Destructive, AdminSafety.riskOfButton(button("Weiter"), true, "mitgliedentfernen", "mitgliedentfernen"))
+        assertEquals(Risk.Unknown, AdminSafety.riskOfButton(button("OK"), false, "mitgliedsantragliste", "antragannehmen"))
         assertTrue(AdminSafety.isSaving(button("Änderungen speichern")))
         assertFalse(AdminSafety.isSaving(button("Änderungen verwerfen")))
     }

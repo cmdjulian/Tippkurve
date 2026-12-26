@@ -16,6 +16,9 @@ internal class LeftAdminArea(path: String) : Exception("Kicktipp hat den Bereich
 /** Kicktipp no longer offers what the user has chosen. */
 internal class FormChanged : Exception("Das Formular bei Kicktipp hat sich geändert. Lade die Seite neu.")
 
+/** The form leads out of the admin area, so it was not sent. */
+internal class FormElsewhere : Exception("Dieses Formular kannst du nur im Browser abschicken. Es wurde nichts gesendet.")
+
 /** The only way to the pages below the admin area of [community], and to nothing else. */
 internal class AdminRepository(private val community: String, private val http: KicktippHttp = KicktippHttp()) {
     private val parser = AdminParser(community)
@@ -27,7 +30,7 @@ internal class AdminRepository(private val community: String, private val http: 
     }
 
     suspend fun send(form: PageForm, changes: Map<String, List<String>>, button: FormButton?, isArchive: Boolean = false): AdminContent {
-        if (adminPage(form.action, community) == null) throw LeftAdminArea("")
+        if (adminPage(form.action, community) == null) throw FormElsewhere()
         val fields = form.filledIn(changes, button) ?: throw FormChanged()
         return read(http.send(form, fields, community.takeIf { isArchive }))
     }

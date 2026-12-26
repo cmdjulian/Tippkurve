@@ -37,6 +37,7 @@ class AdminAreaTest {
         var status = HttpStatusCode.OK
         val pages = mutableMapOf<String, String>()
         val redirects = mutableMapOf<String, String>()
+        var onPost: () -> Unit = {}
 
         fun settings() = """<form id="f" action="grundeinstellungen" method="post"><div class="formrow"><div class="formlabel">Schlagzeile</div>
             <div class="formfield"><input name="headline" type="text" value="$headline"/></div></div>
@@ -59,6 +60,7 @@ class AdminAreaTest {
                         request.method == HttpMethod.Post -> {
                             val fields = parseQueryString(request.body.toByteArray().decodeToString())
                             sent += fields
+                            onPost()
                             if (!ignoresChanges && "headline" in fields) {
                                 headline = fields["headline"].orEmpty()
                                 hasChat = "chat" in fields
@@ -351,7 +353,7 @@ class AdminAreaTest {
         assertFailsWith<LeftAdminArea> { repository.open("/runde/tippabgabe") }
         assertEquals(emptyList(), site.requests)
         val form = repository.open(ADMIN).forms.single().form
-        assertFailsWith<LeftAdminArea> { repository.send(form.copy(action = "/profil"), emptyMap(), null) }
+        assertFailsWith<FormElsewhere> { repository.send(form.copy(action = "/profil"), emptyMap(), null) }
         assertFailsWith<FormChanged> { repository.send(form, mapOf("other" to listOf("1")), null) }
         assertEquals(emptyList(), site.sent)
         val area = area()
@@ -396,5 +398,177 @@ class AdminAreaTest {
         assertEquals(emptyMap(), form.effective(emptyMap()))
         assertEquals(mapOf("join" to listOf("password"), "password" to listOf("")), form.effective(mapOf("join" to listOf("password"))))
         assertEquals(emptyMap(), form.effective(mapOf("password" to listOf("tor"))))
+    }
+
+    private fun seasonPage(season: Int) = """<form id="s" action="spielregel" method="get"><select name="tippsaisonId">
+        <option value="1" ${if (season == 1) "selected" else ""}>Alt</option><option value="2" ${if (season == 2) "selected" else ""}>Neu</option></select></form>
+        <form id="f" action="spielregel" method="post"><input type="hidden" name="tippsaisonId" value="$season"/>
+        <input name="days" value="7"/><button>Speichern</button></form>"""
+
+    @Test
+    fun savesInTheSeasonThatIsShown(): Unit = runTest {
+        site.pages["spielregel?tippsaisonId=1"] = seasonPage(1)
+        site.pages["spielregel?tippsaisonId=2"] = seasonPage(2)
+        val area = opened("spielregel?tippsaisonId=1")
+        val picker = assertNotNull(area.state.value.visit.page?.form("s"))
+        area.edit(picker, "tippsaisonId", listOf("2"))
+        area.press(picker, null)
+        idle()
+        area.edit(assertNotNull(area.state.value.visit.page?.forms?.last()), "days", listOf("9"))
+        area.save()
+        idle()
+        assertEquals("2" to "9", site.sent.single().let { it["tippsaisonId"] to it["days"] })
+    }
+
+    @Test
+    fun loadsWhatIsShownAfterAForm(): Unit = runTest {
+        site.pages["regelanlegen"] = """<form action="regelanlegen" method="post"><input name="name" value=""/><button>Anlegen</button></form>"""
+        site.redirect = ADMIN + "regelliste?tippsaisonId=2"
+        val area = opened("regelliste?tippsaisonId=1")
+        area.open(AdminLink("Neu", ADMIN + "regelanlegen"))
+        idle()
+        area.press(area.form, area.form.form.buttons.single())
+        area.answer(isConfirmed = true)
+        idle()
+        assertEquals(2, area.state.value.visits.size)
+        area.refresh()
+        idle()
+        assertEquals(1 to 2, site.count("regelliste?tippsaisonId=1") to site.count("regelliste?tippsaisonId=2"))
+    }
+
+    @Test
+    fun doesNotSaveOnAnotherMatchday(): Unit = runTest {
+        fun page(matchday: Int) = """<form action="tippsnachtragen" method="post"><input type="hidden" name="spieltagIndex" value="$matchday"/>
+            <input name="days" value="7"/><button>Speichern</button></form>"""
+        site.pages["tippsnachtragen"] = page(14)
+        val area = opened("tippsnachtragen")
+        area.edit(area.form, "days", listOf("9"))
+        site.pages["tippsnachtragen"] = page(15)
+        area.save()
+        idle()
+        assertEquals(emptyList(), site.sent)
+        assertEquals(NoticeKind.Error, area.state.value.message?.kind)
+        assertEquals(1, area.state.value.changes)
+    }
+
+    @Test
+    fun admitsThatAFormOutsideWasNotSent(): Unit = runTest {
+        site.pages["einladunganlegen"] = """<form action="/runde/einladen" method="post"><input name="mail" value=""/><button>Einladen</button></form>"""
+        val area = opened("einladunganlegen")
+        area.edit(area.form, "mail", listOf("anna"))
+        area.press(area.form, area.form.form.buttons.single())
+        area.answer(isConfirmed = true)
+        idle()
+        assertEquals(emptyList(), site.sent)
+        assertEquals(NoticeKind.Error, area.state.value.message?.kind)
+        assertEquals(1, area.state.value.changes)
+    }
+
+    @Test
+    fun keepsWhatWasTypedIfTheFormComesBackWithoutAReason(): Unit = runTest {
+        val form = """<form action="mitgliedanlegen" method="post"><input name="name" value=""/><button>Anlegen</button></form>"""
+        site.pages["mitgliedanlegen"] = form
+        site.answer = form
+        val area = opened("mitgliedanlegen")
+        area.edit(area.form, "name", listOf("Anna"))
+        area.press(area.form, area.form.form.buttons.single())
+        area.answer(isConfirmed = true)
+        idle()
+        assertEquals(listOf("Anna"), area.state.value.visit.drafts.values.singleOrNull()?.get("name"))
+        site.answer = """<div class="messagebox success">Angelegt</div>$form"""
+        area.press(area.form, area.form.form.buttons.single())
+        area.answer(isConfirmed = true)
+        idle()
+        assertEquals(0, area.state.value.changes)
+    }
+
+    private val assignment = """<form action="regelaendern" method="post"><div class="formrow"><div class="formlabel">Zuordnen</div>
+        <div class="formfield"><input type="checkbox" name="all" value="true"/></div></div><input name="points" value="4"/><button>Speichern</button></form>"""
+
+    @Test
+    fun doesNotCallAQuestionThatIsGoneAFailure(): Unit = runTest {
+        site.pages["regelaendern"] = assignment
+        val area = opened("regelaendern")
+        area.edit(area.form, "all", listOf("true"))
+        site.answer = "<p>Fertig</p>"
+        site.onPost =
+            { site.pages["regelaendern"] = """<form action="regelaendern" method="post"><input name="points" value="4"/><button>Speichern</button></form>""" }
+        area.save()
+        idle()
+        assertEquals(AdminMessage("Abgeschickt. Kicktipp fragt nicht mehr nach: Zuordnen. Prüfe, ob alles stimmt.", NoticeKind.Info), area.state.value.message)
+    }
+
+    @Test
+    fun namesWhatIsMissingEvenIfKicktippReportsSuccess(): Unit = runTest {
+        site.pages["regelaendern"] = assignment
+        val area = opened("regelaendern")
+        area.edit(area.form, "all", listOf("true"))
+        site.answer = """<div class="messagebox success">Gespeichert</div>"""
+        area.save()
+        idle()
+        assertEquals(AdminMessage("Kicktipp hat nicht übernommen: Zuordnen", NoticeKind.Error), area.state.value.message)
+    }
+
+    @Test
+    fun understandsHowKicktippWritesADate(): Unit = runTest {
+        fun page(date: String) = """<form action="regelaendern" method="post"><input name="termin" value="$date"/><button>Speichern</button></form>"""
+        site.pages["regelaendern"] = page("01.09.2026 20:30")
+        val area = opened("regelaendern")
+        area.edit(area.form, "termin", listOf("4.9.2026 8:05"))
+        site.onPost = { site.pages["regelaendern"] = page("04.09.2026 08:05") }
+        area.save()
+        idle()
+        assertEquals(NoticeKind.Success, area.state.value.message?.kind)
+    }
+
+    @Test
+    fun isUnsureIfKicktippLeavesTheAreaAfterSaving(): Unit = runTest {
+        val area = opened("grundeinstellungen")
+        area.edit(area.form, "headline", listOf("Neu"))
+        site.redirect = "/runde/tippabgabe"
+        area.save()
+        idle()
+        assertEquals("Neu", site.headline)
+        assertTrue("unklar" in area.state.value.message?.text.orEmpty())
+    }
+
+    @Test
+    fun namesWhatIsAlreadyTickedInAList(): Unit = runTest {
+        site.pages["karteileichenentfernen"] =
+            """<form action="karteileichenentfernen" method="post"><table><thead><tr><th></th><th>Name</th></tr></thead><tbody>
+            <tr><td><input type="checkbox" name="id[1]" value="true" checked="checked"/></td><td>Anna</td></tr>
+            <tr><td><input type="checkbox" name="id[2]" value="true"/></td><td>Ben</td></tr></tbody></table><button>Entfernen</button></form>"""
+        val area = opened("karteileichenentfernen", Risk.Destructive)
+        area.press(area.form, area.form.form.buttons.single())
+        assertEquals(listOf("Meine Runde", "Anna"), area.state.value.question?.items)
+    }
+
+    @Test
+    fun forgetsEverythingAfterSigningOut(): Unit = runTest {
+        val area = opened("grundeinstellungen")
+        area.edit(area.form, "headline", listOf("Neu"))
+        area.refresh()
+        area.forget()
+        idle()
+        assertTrue(area.state.value.isOverview)
+        assertNull(area.state.value.visit.page)
+        assertFalse(area.state.value.isLoading)
+    }
+
+    @Test
+    fun keepsOtherFormsOfThePage(): Unit = runTest {
+        val other = """<form id="o" action="regelaendern" method="post"><input name="note" value=""/><button>Speichern</button></form>"""
+        val main = """<form id="m" action="regelaendern" method="post"><input name="mail" value=""/><button>Einladen</button></form>"""
+        site.pages["regelaendern"] = other + main
+        site.answer = """<div class="messagebox success">Eingeladen</div>""" + other + main
+        val area = opened("regelaendern")
+        fun form(key: String) = assertNotNull(area.state.value.visit.page?.form(key))
+        area.edit(form("o"), "note", listOf("Entwurf"))
+        area.edit(form("m"), "mail", listOf("anna"))
+        assertEquals("o", area.state.value.unsaved?.key)
+        area.press(form("m"), form("m").form.buttons.single())
+        area.answer(isConfirmed = true)
+        idle()
+        assertEquals(mapOf("o" to mapOf("note" to listOf("Entwurf"))), area.state.value.visit.drafts)
     }
 }
