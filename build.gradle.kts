@@ -54,6 +54,13 @@ sonar {
         property("sonar.projectVersion", providers.gradleProperty("appVersion").get())
         property("sonar.sourceEncoding", "UTF-8")
         property("sonar.qualitygate.wait", true)
+        // As in kirc: no checksums and lock files for dependencies. They differ between the systems that build the app,
+        // and all versions are fixed in libs.versions.toml.
+        property("sonar.issue.ignore.multicriteria", "verification,lock")
+        property("sonar.issue.ignore.multicriteria.verification.ruleKey", "kotlin:S6474")
+        property("sonar.issue.ignore.multicriteria.verification.resourceKey", "**/*")
+        property("sonar.issue.ignore.multicriteria.lock.ruleKey", "text:S8569")
+        property("sonar.issue.ignore.multicriteria.lock.resourceKey", "**/*")
         // Unit tests reach the logic, but neither what a screen looks like nor what only a real device offers.
         val untested = listOf("App", "*Screen", "*Sheet", "*Panel", "*Dialog", "*Tabs", "*Tab", "*Input", "*.jvm") +
             listOf("Navigation", "NavLayout", "BonusCards", "CommunityPicker", "MatchdayPager", "MatchdaySwitcher", "SaveStatusLine")

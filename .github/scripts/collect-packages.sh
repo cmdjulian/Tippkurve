@@ -40,7 +40,7 @@ DESKTOP
       x86_64) sum=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
       aarch64) sum=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
     esac
-    curl -fsSL -o "$work/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage"
+    curl --proto '=https' -fsSL -o "$work/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage"
     echo "$sum  $work/appimagetool" | sha256sum -c
     chmod +x "$work/appimagetool"
     ARCH="$arch" "$work/appimagetool" --appimage-extract-and-run "$app" "dist/Tippkurve-$version-$name.AppImage"

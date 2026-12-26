@@ -34,7 +34,7 @@ start() {
   fi
   echo "$name runs"
   kill "$pid" || true
-  if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM Tippkurve.exe || true; fi
+  if [[ "$RUNNER_OS" == Windows ]]; then taskkill //F //IM Tippkurve.exe || true; fi
   wait "$pid" || true
 }
 
