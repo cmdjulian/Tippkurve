@@ -22,21 +22,23 @@ enum class ThemeMode(internal val title: String) {
 
 internal fun themeModeOf(name: String?): ThemeMode = ThemeMode.entries.find { it.name == name } ?: ThemeMode.System
 
+/** Cool and bright, as the counterpart to the night blue. Only cards, menus and dialogs are pure white. */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFB31A00),
+    primary = Color(0xFFC4161C),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFC01C00),
+    primaryContainer = Color(0xFFC4161C),
     onPrimaryContainer = Color.White,
-    secondary = Color(0xFF7D4E00),
-    tertiary = Color(0xFF5A4A46),
-    background = Color(0xFFE7E2E0),
-    onBackground = Color(0xFF17110F),
-    surface = Color(0xFFE7E2E0),
-    onSurface = Color(0xFF17110F),
+    secondary = Color(0xFF8F5300),
+    tertiary = Color(0xFF3F4D69),
+    background = Color(0xFFF4F7FB),
+    onBackground = Color(0xFF111A2E),
+    surface = Color(0xFFF4F7FB),
+    onSurface = Color(0xFF111A2E),
     surfaceVariant = Color.White,
-    onSurfaceVariant = Color(0xFF51453F),
-    outline = Color(0xFF857873),
-    outlineVariant = Color(0xFFBDB3AF),
+    onSurfaceVariant = Color(0xFF4F5D78),
+    surfaceContainerHighest = Color(0xFFDCE5F2),
+    outline = Color(0xFF76849E),
+    outlineVariant = Color(0xFFC3CEE0),
 )
 
 private val NightColors = darkColorScheme(
@@ -69,6 +71,10 @@ internal class ExtraColors(
     val motif: Color,
     /** Sets the cards apart from the background and the footballer on it. */
     val cardBorder: Color,
+    /** For what stands out from the white texts on `primaryContainer`. */
+    val highlightOnRed: Color,
+    /** Behind an answer that would be right as of today. */
+    val expected: Color,
     val gain: Color,
     val loss: Color,
     /** Bars below the average, next to `primary` for those above it. */
@@ -77,19 +83,18 @@ internal class ExtraColors(
     val players: List<Color>,
 )
 
-/** Highlights on red, which is equally dark in both themes. */
-internal val highlightOnRed = Color(0xFFFFC857)
-
 private val LightExtras = ExtraColors(
-    tooltip = Color(0xFFFFEDE6),
+    tooltip = Color(0xFFDAE4F4),
     menu = Color.White,
-    sideMenu = Color(0xFFF4F0EE),
-    motif = Color(0xFFDCD6D3),
-    cardBorder = Color(0xFFCFC6C2),
-    gain = Color(0xFF1E7A3C),
-    loss = Color(0xFFB3261E),
-    weakBar = Color(0xFFDD8E7B),
-    players = listOf(0xFFB87A00, 0xFF1B7FA6, 0xFF2E8B4F, 0xFF7C4DCC, 0xFFC2408F, 0xFF6E615D).map(::Color),
+    sideMenu = Color(0xFFE8EEF7),
+    motif = Color(0xFFE6ECF5),
+    cardBorder = Color(0xFFD5DEEB),
+    highlightOnRed = Color(0xFFFFDD94),
+    gain = Color(0xFF116B39),
+    expected = Color(0xFFFFEFC4),
+    loss = Color(0xFFB4232C),
+    weakBar = Color(0xFFDF6E69),
+    players = listOf(0xFFA35F00, 0xFF0A74B8, 0xFF1B7F48, 0xFF7443D1, 0xFFBF2C86, 0xFF4A5468).map(::Color),
 )
 
 private val NightExtras = ExtraColors(
@@ -98,6 +103,8 @@ private val NightExtras = ExtraColors(
     sideMenu = Color(0xFF192136),
     motif = Color(0xFF161D30),
     cardBorder = Color(0xFF313D5C),
+    highlightOnRed = Color(0xFFFFC857),
+    expected = Color(0x29FFC857),
     gain = Color(0xFF7ED99A),
     loss = Color(0xFFFF8A80),
     weakBar = Color(0xFFA32A20),
@@ -108,6 +115,9 @@ private val LocalExtraColors = staticCompositionLocalOf { NightExtras }
 
 internal val MaterialTheme.extraColors: ExtraColors
     @Composable get() = LocalExtraColors.current
+
+internal val highlightOnRed: Color
+    @Composable get() = LocalExtraColors.current.highlightOnRed
 
 /** The chosen mode and how to change it, for the button that several screens show. */
 internal class ThemeChoice(val mode: ThemeMode, val onSelect: (ThemeMode) -> Unit)
@@ -123,6 +133,8 @@ internal fun brandButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
 
 internal fun themeColors(dark: Boolean): ColorScheme = if (dark) NightColors else LightColors
 
+internal fun extraColors(dark: Boolean): ExtraColors = if (dark) NightExtras else LightExtras
+
 @Composable
 internal fun TippkurveTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
     val dark = when (choice.mode) {
@@ -133,7 +145,7 @@ internal fun TippkurveTheme(choice: ThemeChoice, content: @Composable () -> Unit
     SystemAppearance(choice.mode, dark)
     CompositionLocalProvider(
         LocalThemeChoice provides choice,
-        LocalExtraColors provides if (dark) NightExtras else LightExtras,
+        LocalExtraColors provides extraColors(dark),
     ) {
         MaterialTheme(colorScheme = themeColors(dark), content = content)
     }

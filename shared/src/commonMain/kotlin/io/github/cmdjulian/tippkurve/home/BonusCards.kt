@@ -221,7 +221,7 @@ private fun Answers(answers: List<AnswerCount>, me: String?, playerColors: Map<S
                     .background(
                         when {
                             answer.isCorrect -> gain.copy(alpha = 0.18f)
-                            answer.isExpected -> colors.secondary.copy(alpha = 0.16f)
+                            answer.isExpected -> MaterialTheme.extraColors.expected
                             else -> colors.surface
                         },
                     )

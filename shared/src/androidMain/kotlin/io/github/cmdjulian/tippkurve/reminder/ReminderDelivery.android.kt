@@ -106,7 +106,7 @@ internal object AndroidReminderDelivery : ReminderDelivery {
             key.hashCode(),
             NotificationCompat.Builder(context, channel.id)
                 .setSmallIcon(R.drawable.ic_reminder)
-                .setColor(0xFFC01C00.toInt())
+                .setColor(0xFFC4161C.toInt())
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
