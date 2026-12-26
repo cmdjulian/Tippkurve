@@ -43,7 +43,7 @@ import kotlin.time.Instant
 private const val TASK = "io.github.cmdjulian.tippkurve.reminders"
 
 internal actual fun reminderDelivery(): ReminderDelivery {
-    UNUserNotificationCenter.currentNotificationCenter().delegate = ForegroundNotifications
+    UNUserNotificationCenter.currentNotificationCenter().delegate = foregroundNotifications
     return IosReminderDelivery
 }
 
@@ -110,13 +110,16 @@ private object IosReminderDelivery : ReminderDelivery {
 }
 
 /** Without it, iOS shows nothing while the app is open. */
-private object ForegroundNotifications : NSObject(), UNUserNotificationCenterDelegateProtocol {
+private class ForegroundNotifications : NSObject(), UNUserNotificationCenterDelegateProtocol {
     override fun userNotificationCenter(
         center: UNUserNotificationCenter,
         willPresentNotification: UNNotification,
         withCompletionHandler: (UNNotificationPresentationOptions) -> Unit,
     ) = withCompletionHandler(UNNotificationPresentationOptionBanner or UNNotificationPresentationOptionSound)
 }
+
+/** iOS itself only keeps a weak reference to it. */
+private val foregroundNotifications = ForegroundNotifications()
 
 /** For iOSApp.swift, when iOS lets the app run in the background. */
 suspend fun checkReminders() {

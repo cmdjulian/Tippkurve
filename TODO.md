@@ -31,5 +31,5 @@
       It never touches the user's own tips. Open: provider (OpenAI, Claude, Gemini), where it runs, Kicktipp's terms.
 - [ ] Info tab with general Bundesliga statistics, independent of the own tips
 - [ ] Test more competitions: DFB-Pokal, Premier League, Super League, Europa League, Champions League
-- [ ] Test on Windows and Linux
+- [ ] Test on Windows, and on Linux with a real desktop (window, notification and autostart entry work in a container)
 - [ ] Ask Kicktipp for permission before publishing
