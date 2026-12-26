@@ -43,6 +43,12 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Direkt auswählen" to listOf("${prefix}G"),
         ),
         KeyGroup(
+            "Punktekurve",
+            "Ansicht wechseln" to listOf("${prefix}1", "${prefix}2", "${prefix}3"),
+            "Zoomen" to listOf("+", "−"),
+            "Ganze Kurve" to listOf("0"),
+        ),
+        KeyGroup(
             "Geöffnetes Spiel",
             "Voriges, nächstes" to listOf("←", "→"),
             "Schließen" to listOf("Esc"),

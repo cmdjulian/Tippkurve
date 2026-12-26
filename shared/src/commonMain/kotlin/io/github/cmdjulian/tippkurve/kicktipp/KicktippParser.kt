@@ -208,6 +208,7 @@ internal object KicktippParser {
             matches = matches,
             ranking = ranking(document),
             teamCodes = teamCodes(document, matches),
+            matchdayNames = matchdayNames(document),
         )
     }
 
@@ -247,6 +248,25 @@ internal object KicktippParser {
         )
     }
 
+    fun chats(html: String): List<Chat> = Ksoup.parse(html).select("#chats .chat").mapNotNull { chat ->
+        Chat(
+            id = chat.selectFirst("a")?.attr("href")?.substringAfter("chatId=", "")?.substringBefore('&')?.ifEmpty { null } ?: return@mapNotNull null,
+            title = chat.selectFirst(".title .text")?.text()?.trim().orEmpty(),
+            date = chat.selectFirst(".title .date")?.text()?.trim().orEmpty(),
+            preview = chat.selectFirst(".inhalt .text")?.text()?.trim().orEmpty(),
+        )
+    }
+
+    /** Like in every messenger, the user's own messages are on the right. */
+    fun chatMessages(html: String): List<ChatMessage> = Ksoup.parse(html).select("[data-nachrichtid]").mapNotNull { message ->
+        ChatMessage(
+            id = message.attr("data-nachrichtid").toLongOrNull() ?: return@mapNotNull null,
+            sender = message.selectFirst(".absender")?.text()?.trim().orEmpty(),
+            text = message.selectFirst("pre")?.text()?.trim().orEmpty(),
+            isOwn = message.hasClass("right"),
+        )
+    }
+
     /** The rules page spells this rule out. With different values it is unclear which one applies to a question. */
     fun bonusPointsPerAnswer(html: String): Int? =
         Regex("""(\d+) Punkte? gibt es für jeden richtigen Tipp""").findAll(Ksoup.parse(html).text())
@@ -282,6 +302,14 @@ internal object KicktippParser {
             ?: Regex("""(\d+)\. Spieltag""").find(document.selectFirst(".pagetitle")?.text().orEmpty())
                 ?.groupValues?.get(1)?.toInt()
             ?: throw KicktippException.UnexpectedPage()
+
+    /** Other menus on the page have links with a matchday as well, but only its own menu has all of them. */
+    private fun matchdayNames(document: Document): Map<Int, String> = document.select(".dropdowncontent").map { menu ->
+        menu.select("a[href*=spieltagIndex]").mapNotNull { link ->
+            val matchday = matchdayParameter.find(link.attr("href"))?.groupValues?.get(1)?.toInt()
+            matchday?.let { it to link.text().trim() }
+        }.toMap()
+    }.maxByOrNull { it.size }.orEmpty()
 
     private fun matchdayLinks(document: Document): List<Int> =
         document.select(".dropdowncontent a[href*=spieltagIndex]")

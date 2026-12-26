@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.runtime.Composable
@@ -27,9 +28,9 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-private const val CHANNEL = "tips"
 private const val PUNCTUAL = 0
 private const val WHILE_IDLE = 1
+private const val CHAT_CHECK = 2
 
 /** The shortest one that Android allows. */
 private const val WINDOW_MILLIS = 10 * 60 * 1000L
@@ -61,32 +62,55 @@ internal object AndroidReminderDelivery : ReminderDelivery {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarmIntent(WHILE_IDLE))
     }
 
-    private fun alarmIntent(requestCode: Int): PendingIntent = PendingIntent.getBroadcast(
+    private fun alarmIntent(requestCode: Int, action: String? = null): PendingIntent = PendingIntent.getBroadcast(
         context,
         requestCode,
-        Intent(context, ReminderReceiver::class.java),
+        Intent(context, ReminderReceiver::class.java).setAction(action),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    override fun show(reminder: Reminder) {
+    override fun watchChats(on: Boolean) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = alarmIntent(CHAT_CHECK, ReminderReceiver.CHATS)
+        if (!on) return alarms.cancel(intent)
+        // Does not wake up the phone. A chat message can wait until somebody looks at it.
+        val first = SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES
+        alarms.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, first, AlarmManager.INTERVAL_FIFTEEN_MINUTES, intent)
+    }
+
+    override fun show(reminder: Reminder) = post(
+        reminder.key,
+        NotificationChannelCompat.Builder("tips", NotificationManagerCompat.IMPORTANCE_HIGH).setName("Fehlende Tipps").build(),
+        NotificationCompat.CATEGORY_REMINDER,
+        reminder.title,
+        reminder.text,
+    )
+
+    override fun showNow(key: String, group: String, title: String, text: String) = post(
+        key,
+        NotificationChannelCompat.Builder("chats", NotificationManagerCompat.IMPORTANCE_DEFAULT).setName("Chatnachrichten").build(),
+        NotificationCompat.CATEGORY_MESSAGE,
+        title,
+        text,
+    )
+
+    private fun post(key: String, channel: NotificationChannelCompat, category: String, title: String, text: String) {
         val isAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!isAllowed) return
         val manager = NotificationManagerCompat.from(context)
-        manager.createNotificationChannel(
-            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH).setName("Fehlende Tipps").build(),
-        )
+        manager.createNotificationChannel(channel)
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE) }
         manager.notify(
-            reminder.key.hashCode(),
-            NotificationCompat.Builder(context, CHANNEL)
+            key.hashCode(),
+            NotificationCompat.Builder(context, channel.id)
                 .setSmallIcon(R.drawable.ic_reminder)
                 .setColor(0xFFC01C00.toInt())
-                .setContentTitle(reminder.title)
-                .setContentText(reminder.text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setCategory(category)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),
@@ -94,17 +118,27 @@ internal object AndroidReminderDelivery : ReminderDelivery {
     }
 }
 
-/** Runs at the planned time, and after a restart or an update, which delete all alarms. */
+/** Runs at the planned times, and after a restart or an update, which delete all alarms. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
-                Reminders(Settings(), WebKicktippRepository()).check()
+                val chatNews = ChatNews(Settings(), WebKicktippRepository())
+                if (intent.action == CHATS) {
+                    chatNews.check()
+                } else {
+                    chatNews.resume()
+                    Reminders(Settings(), WebKicktippRepository()).check()
+                }
             } finally {
                 result.finish()
             }
         }
+    }
+
+    internal companion object {
+        const val CHATS = "io.github.cmdjulian.tippkurve.CHATS"
     }
 }
 

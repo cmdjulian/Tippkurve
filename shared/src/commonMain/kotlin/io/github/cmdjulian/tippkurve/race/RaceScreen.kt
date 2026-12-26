@@ -1,7 +1,10 @@
 package io.github.cmdjulian.tippkurve.race
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -70,11 +73,14 @@ import io.github.cmdjulian.tippkurve.home.twoColumnBreakpoint
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import io.github.cmdjulian.tippkurve.ui.ActionIcon
 import io.github.cmdjulian.tippkurve.ui.AppIcon
+import io.github.cmdjulian.tippkurve.ui.ChartZoom
 import io.github.cmdjulian.tippkurve.ui.KeyboardScroll
 import io.github.cmdjulian.tippkurve.ui.LocalKeyboardScroll
 import io.github.cmdjulian.tippkurve.ui.MAX_COLORED_PLAYERS
 import io.github.cmdjulian.tippkurve.ui.PositionMark
+import io.github.cmdjulian.tippkurve.ui.ZoomButtons
 import io.github.cmdjulian.tippkurve.ui.chartPointer
+import io.github.cmdjulian.tippkurve.ui.chartZoom
 import io.github.cmdjulian.tippkurve.ui.digitIndex
 import io.github.cmdjulian.tippkurve.ui.footballerBackground
 import io.github.cmdjulian.tippkurve.ui.fullScreenDialog
@@ -91,7 +97,7 @@ import kotlinx.coroutines.launch
 private enum class RaceMode(val title: String, val explanation: String) {
     Minute("Spielminute", "Alle Spiele übereinandergelegt: So stünde es, wenn überall in dieser Minute Schluss wäre."),
     Time("Verlauf", "Der Spieltag, wie er wirklich ablief, vom ersten Anpfiff bis zum letzten Abpfiff."),
-    Season("Saison", "Alle Spieltage zusammen: So stünde es, wenn jedes Spiel in dieser Minute geendet hätte. Nach dem Abpfiff kommen die gewerteten Bonuspunkte dazu."),
+    Season("Saison", "Alle Spieltage zusammen: So stünde es, wenn jedes Spiel in dieser Minute geendet hätte. Gewertete Bonuspunkte zählen immer mit."),
 }
 
 private const val LIVE_REFRESH_MILLIS = 60_000L
@@ -133,6 +139,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
             }
         }
     }
+    val zoom = remember(mode) { ChartZoom() }
     val loaded = if (mode == RaceMode.Season) seasonDays != null else day != null
 
     Dialog(onDismissRequest = onDismiss, properties = fullScreenDialog()) {
@@ -143,7 +150,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
                 when {
                     event.key == Key.Escape -> onDismiss()
                     chosenMode != null -> mode = chosenMode
-                    else -> return@keyNavigation false
+                    else -> return@keyNavigation zoom.onKey(event)
                 }
                 true
             }
@@ -180,7 +187,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
                 }
                 when {
                     race != null -> CompositionLocalProvider(LocalKeyboardScroll provides scroll) {
-                        RaceContent(race, mode, me = race.players.indexOfFirst { state.isMe(it.id, it.name) })
+                        RaceContent(race, mode, zoom, me = race.players.indexOfFirst { state.isMe(it.id, it.name) })
                     }
 
                     failed && !loaded -> Notice("Die Kurve konnte nicht geladen werden.") { attempt++ }
@@ -232,7 +239,7 @@ private const val MAX_LISTED_PLAYERS = 10
 private const val SWEEP_MILLIS = 3500
 
 @Composable
-private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
+private fun RaceContent(race: Race, mode: RaceMode, zoom: ChartZoom, me: Int) {
     val scheme = MaterialTheme.colorScheme
     val insights = remember(race) { insights(race) }
     val scope = rememberCoroutineScope()
@@ -245,13 +252,17 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
         if (cursor.value >= axisEnd) cursor.snapTo(race.axisEnd)
         axisEnd = race.axisEnd
     }
+    suspend fun moveTo(x: Float, millis: Int, easing: Easing = FastOutSlowInEasing) {
+        cursor.animateTo(x, tween(millis, easing = easing)) { zoom.reveal(value / race.axisEnd) }
+    }
+
     fun togglePlaying() {
         playing?.let { return it.cancel() }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (cursor.value >= race.axisEnd) cursor.snapTo(0f)
                 val remaining = 1 - cursor.value / race.axisEnd
-                cursor.animateTo(race.axisEnd, tween((SWEEP_MILLIS * remaining).toInt(), easing = LinearEasing))
+                moveTo(race.axisEnd, (SWEEP_MILLIS * remaining).toInt(), LinearEasing)
             } finally {
                 playing = null
             }
@@ -284,14 +295,15 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
                 Text(mode.explanation, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(step.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                    ZoomButtons(zoom, hasKeys = true)
                     if (playing == null) {
                         ActionIcon(AppIcon.Play, "Abspielen", onClick = ::togglePlaying)
                     } else {
                         ActionIcon(AppIcon.Pause, "Anhalten", onClick = ::togglePlaying)
                     }
                 }
-                RaceChart(race, colors, me, cursor.value, chartHeight) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.axisEnd)) } }
-                Text("Fahre mit der Maus über die Kurve oder wische darüber, um jeden Zwischenstand zu sehen.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                RaceChart(race, colors, me, cursor.value, zoom, chartHeight) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.axisEnd)) } }
+                Text("Fahre mit der Maus über die Kurve oder wische darüber, um jeden Zwischenstand zu sehen. Mit zwei Fingern oder der Lupe zoomst du hinein.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 listed.forEach { player ->
                     Standing(race, step, player, isMe = player == me, color = colors[player] ?: scheme.onSurfaceVariant)
                 }
@@ -300,7 +312,7 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
     }
 
     fun LazyListScope.details() {
-        item { InsightPanel(race, insights, mode, me) { x -> scope.launch { cursor.animateTo(x, tween(400)) } } }
+        item { InsightPanel(race, insights, mode, me) { x -> scope.launch { moveTo(x, 400) } } }
         if (race.untimed.isNotEmpty()) {
             item {
                 Text(
@@ -318,7 +330,7 @@ private fun RaceContent(race: Race, mode: RaceMode, me: Int) {
         if (goals.isNotEmpty()) {
             item { Text("Tore und was sie bewegt haben", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             items(goals) { (before, goal) ->
-                GoalPanel(race, before, goal, me) { scope.launch { cursor.animateTo(goal.x, tween(400)) } }
+                GoalPanel(race, before, goal, me) { scope.launch { moveTo(goal.x, 400) } }
             }
         }
         item {
@@ -378,10 +390,10 @@ private fun Standing(race: Race, step: RaceStep, player: Int, isMe: Boolean, col
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val bonus = if (step === race.bonusStep) points - race.steps.last().points[player] else 0
+        val bonus = race.bonus?.get(player) ?: 0
         val note = listOfNotNull(
             step.wins?.let { if (it[player] == 1) "1 Tagessieg" else "${it[player]} Tagessiege" },
-            "+$bonus Bonus".takeIf { bonus > 0 },
+            "$bonus Bonus".takeIf { bonus > 0 },
         )
         if (note.isNotEmpty()) {
             Text(note.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
@@ -494,34 +506,41 @@ private fun Insight(title: String, text: String, onClick: (() -> Unit)? = null) 
 }
 
 @Composable
-private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Float, height: Dp, onScrub: (Float) -> Unit) {
+private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Float, zoom: ChartZoom, height: Dp, onScrub: (Float) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val grid = scheme.onSurfaceVariant.copy(alpha = 0.2f)
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant)
-    val maximum = (race.steps + listOfNotNull(race.bonusStep)).maxOf { it.points.max() }.coerceAtLeast(1)
+    // Zoomed in, the height fits what is visible, but not the many gray curves in the background.
+    val visible = race.steps.filterIndexed { index, step ->
+        step.x < zoom.end * race.axisEnd && (race.steps.getOrNull(index + 1)?.x ?: race.axisEnd) > zoom.start * race.axisEnd
+    }
+    val seen = if (zoom.isZoomed && colors.isNotEmpty()) colors.keys else race.players.indices
+    val highest = visible.maxOf { step -> seen.maxOf { step.points[it] } }.coerceAtLeast(1)
     // A season's curves only differ a little, so its axis does not have to start at zero.
-    val minimum = race.steps.minOf { it.points.min() }.let { if (it > maximum / 3) it else 0 }
-    val range = (maximum - minimum).coerceAtLeast(1)
+    val lowest = visible.minOf { step -> seen.minOf { step.points[it] } }.let { if (zoom.isZoomed || it > highest / 3) it else 0 }
+    val maximum by animateFloatAsState(maxOf(highest, lowest + 1).toFloat())
+    val minimum by animateFloatAsState(lowest.toFloat())
 
     var width by remember { mutableIntStateOf(1) }
     Canvas(
         Modifier.fillMaxWidth().height(height).onSizeChanged { width = it.width }
-            .chartPointer(onPoint = { onScrub(it / width * race.axisEnd) }),
+            .chartPointer(onPoint = { onScrub(zoom.toChart(it / width) * race.axisEnd) }).chartZoom(zoom),
     ) {
         val top = 10.dp.toPx()
         val bottom = size.height - 20.dp.toPx()
-        fun x(value: Float) = size.width * value / race.axisEnd
-        fun y(points: Int) = bottom - (bottom - top) * (points - minimum) / range
+        fun x(value: Float) = size.width * zoom.toView(value / race.axisEnd)
+        fun y(points: Int) = bottom - (bottom - top) * (points - minimum) / (maximum - minimum)
 
-        listOf(minimum, minimum + range / 2, maximum).distinct().forEach { value ->
+        listOf(lowest, (lowest + highest) / 2, highest).distinct().forEach { value ->
             drawLine(grid, Offset(0f, y(value)), Offset(size.width, y(value)), 1.dp.toPx())
             // The lowest line has the time labels right below it.
-            if (value != minimum) drawText(measurer.measure("$value", labelStyle), topLeft = Offset(2.dp.toPx(), y(value)))
+            if (value != lowest) drawText(measurer.measure("$value", labelStyle), topLeft = Offset(2.dp.toPx(), y(value)))
         }
         var labelsEnd = 0f
-        race.ticks.forEach { tick ->
+        race.ticksAt(zoom.scale).forEach { tick ->
             val left = x(tick.x)
+            if (left < 0 || left > size.width) return@forEach
             drawLine(grid, Offset(left, top), Offset(left, bottom), 1.dp.toPx())
             val label = measurer.measure(tick.label, labelStyle)
             val start = minOf(left, size.width - label.size.width)
@@ -534,25 +553,15 @@ private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Floa
         fun curve(player: Int) = Path().apply {
             race.steps.forEachIndexed { index, step ->
                 if (index == 0) {
-                    moveTo(0f, y(step.points[player]))
+                    moveTo(x(0f), y(step.points[player]))
                 } else {
                     lineTo(x(step.x), y(race.steps[index - 1].points[player]))
                     lineTo(x(step.x), y(step.points[player]))
                 }
             }
-            race.bonusStep?.let {
-                lineTo(x(it.x), y(race.steps.last().points[player]))
-                lineTo(x(it.x), y(it.points[player]))
-            }
-            lineTo(size.width, y(race.finalPoints[player]))
+            lineTo(x(race.axisEnd), y(race.finalPoints[player]))
         }
 
-        race.bonusStep?.let {
-            val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-            drawLine(scheme.secondary, Offset(x(it.x), top), Offset(x(it.x), bottom), 1.5.dp.toPx(), pathEffect = dashes)
-            val label = measurer.measure("Bonus", labelStyle.copy(color = scheme.secondary, fontWeight = FontWeight.Bold))
-            drawText(label, topLeft = Offset(x(it.x) - 5.dp.toPx() - label.size.width, bottom - 4.dp.toPx() - label.size.height))
-        }
         // The own curve is drawn last, on top of all others.
         val order = race.players.indices.sortedBy { if (it == me) 2 else if (it in colors) 1 else 0 }
         fun DrawScope.draw(alpha: Float) = order.forEach { player ->
@@ -560,8 +569,12 @@ private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Floa
             val color = (colors[player] ?: scheme.onSurfaceVariant.copy(alpha = 0.3f)).let { it.copy(alpha = it.alpha * alpha) }
             drawPath(curve(player), color, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        draw(alpha = 0.18f)
-        clipRect(right = x(cursor) + 1.dp.toPx()) { draw(alpha = 1f) }
+        val edge = 8.dp.toPx() // so that the thick lines at the very top and bottom stay complete
+        clipRect(top = top - edge, bottom = bottom + edge) {
+            draw(alpha = 0.18f)
+            clipRect(right = (x(cursor) + 1.dp.toPx()).coerceAtLeast(0f)) { draw(alpha = 1f) }
+        }
+        if (x(cursor) !in 0f..size.width) return@Canvas
 
         drawLine(
             scheme.onSurface.copy(alpha = 0.6f),

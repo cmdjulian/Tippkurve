@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
+import io.github.cmdjulian.tippkurve.autostart
 import io.github.cmdjulian.tippkurve.reminder.rememberReminderPermission
 import io.github.cmdjulian.tippkurve.save.OpenSaves
 import io.github.cmdjulian.tippkurve.ui.ActionIcon
@@ -138,6 +139,7 @@ internal fun HomeScreen(
         scope.launch {
             OpenSaves.finish() // Afterwards there is no session to save with.
             viewModel.reminders.clear()
+            viewModel.chatNews.clear()
             onLogout()
         }
     }
@@ -157,6 +159,16 @@ internal fun HomeScreen(
     }
     LaunchedEffect(remindersOn) { if (remindersOn) reminders.run() }
 
+    val chatNews = viewModel.chatNews
+    var chatsOn by remember { mutableStateOf(chatNews.isEnabled) }
+    fun switchChats(on: Boolean) {
+        chatNews.enable(on)
+        chatsOn = on
+    }
+    val askForChats = rememberReminderPermission(::switchChats)
+    LaunchedEffect(chatsOn) { if (chatsOn) chatNews.run() }
+    val autostart = remember { autostart() }
+
     val scroll = remember { KeyboardScroll() }
     val menuFocus = remember { FocusRequester() }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +184,9 @@ internal fun HomeScreen(
             state = state,
             remindersOn = remindersOn.takeIf { reminders.isAvailable },
             onSwitchReminders = { if (it) askForReminders() else switchReminders(false) },
+            chatsOn = chatsOn,
+            onSwitchChats = { if (it) askForChats() else switchChats(false) },
+            autostart = autostart,
             onChangeName = {
                 settingsOpen = false
                 choosingName = true

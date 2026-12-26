@@ -31,22 +31,29 @@ internal data class Race(
     val untimed: List<String> = emptyList(),
     /** Only for a whole season. */
     val leads: SeasonLeads? = null,
-    /** The end of the season's curve with the bonus points, which have no minute. */
-    val bonusStep: RaceStep? = null,
+    /** Included in all points of a whole season, because they do not depend on any match. Null if there are none. */
+    val bonus: List<Int>? = null,
 ) {
     val end: Float get() = steps.last().x
 
     /** The axis is a bit longer, because nobody could point at the final whistle on its very last pixel. */
-    val axisEnd: Float get() = (bonusStep?.x ?: end) + end * TAIL + 1
+    val axisEnd: Float get() = end + end * TAIL + 1
+
+    /** More of them the closer one looks, where [scale] is how far the chart is zoomed in. */
+    fun ticksAt(scale: Float): List<RaceTick> = when {
+        scale < 2 -> ticks
+        ticks !== minuteTicks -> (ticks + steps.filter { it.events.isNotEmpty() }.map { RaceTick(it.x, it.label) }).sortedBy(RaceTick::x)
+        else -> (0..end.toInt() step if (scale < 6) 5 else 1).map { RaceTick(it.toFloat(), "$it'") }
+    }
 
     /** What counts in the end, just like in the ranking. */
-    val finalPoints: List<Int> get() = (bonusStep ?: steps.last()).points
+    val finalPoints: List<Int> get() = steps.last().points
 
     /** Leaves out the time before anything happened. Over a season, the first half is mostly about tips on a 0:0. */
     val decisiveSteps: List<RaceStep>
         get() = if (leads != null) steps.filter { it.x >= HALF_TIME } else steps.drop(1).ifEmpty { steps }
 
-    fun stepAt(x: Float): RaceStep = bonusStep?.takeIf { it.x <= x } ?: steps.lastOrNull { it.x <= x } ?: steps.first()
+    fun stepAt(x: Float): RaceStep = steps.lastOrNull { it.x <= x } ?: steps.first()
 }
 
 /** On how many of [matchdays] each player was alone in front at some minute after the first goal. */
@@ -73,7 +80,6 @@ internal class RaceMatchday(val number: Int, val players: List<RacePlayer>, val 
 
 private const val HALF_TIME = 45f
 private const val TAIL = 0.03f
-private const val BONUS_DISTANCE = 4f
 private val kickoffScore = Score(0, 0)
 private const val REGULAR_MINUTES = 90
 private const val SHOOTOUT_MINUTE = 121
@@ -210,8 +216,15 @@ internal fun seasonRace(days: List<RaceMatchday>, totals: Map<String, Int> = emp
     if (timed.isEmpty()) return null
     val players = played.flatMap(RaceMatchday::players).distinctBy(RacePlayer::id)
 
+    val official = IntArray(players.size)
+    played.forEach { day ->
+        val dayPoints = sum(day.matches.map(ScoredMatch::finalPoints), day.players.size)
+        day.players.forEachIndexed { index, player -> official[players.indexOfFirst { it.id == player.id }] += dayPoints[index] }
+    }
+    val bonus = players.mapIndexed { index, player -> (totals[player.id] ?: official[index]) - official[index] }
+
     fun step(x: Float, label: String, pointsOf: (ScoredMatch) -> List<Int>): RaceStep {
-        val points = IntArray(players.size)
+        val points = bonus.toIntArray()
         val wins = IntArray(players.size)
         played.forEach { day ->
             val dayPoints = sum(day.matches.map(pointsOf), day.players.size)
@@ -233,16 +246,13 @@ internal fun seasonRace(days: List<RaceMatchday>, totals: Map<String, Int> = emp
             race.players[step.points.indexOf(best)].id.takeIf { step.points.count { it == best } == 1 }
         }.distinct().forEach { id -> led[players.indexOfFirst { it.id == id }]++ }
     }
-    val last = steps.last()
-    val withBonus = players.mapIndexed { index, player -> totals[player.id] ?: last.points[index] }
-    val bonusStep = RaceStep(last.x + BONUS_DISTANCE, "Mit Bonus", emptyList(), withBonus, last.wins).takeIf { withBonus != last.points }
     return Race(
         players = players,
         steps = steps,
         ticks = minuteTicks,
         untimed = played.flatMap { it.untimed() },
         leads = SeasonLeads(timed.size, led.toList()),
-        bonusStep = bonusStep,
+        bonus = bonus.takeIf { all -> all.any { it != 0 } },
     )
 }
 

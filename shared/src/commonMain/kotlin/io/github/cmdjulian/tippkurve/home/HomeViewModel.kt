@@ -14,6 +14,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippException
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippRepository
 import io.github.cmdjulian.tippkurve.kicktipp.LeagueTable
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayNames
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import io.github.cmdjulian.tippkurve.kicktipp.OwnBonusTip
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTip
@@ -26,6 +27,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.SeasonOverview
 import io.github.cmdjulian.tippkurve.kicktipp.upcomingTips
 import io.github.cmdjulian.tippkurve.race.OpenLigaDb
 import io.github.cmdjulian.tippkurve.race.RaceLoader
+import io.github.cmdjulian.tippkurve.reminder.ChatNews
 import io.github.cmdjulian.tippkurve.reminder.Reminders
 import io.github.cmdjulian.tippkurve.save.AutoSaver
 import io.github.cmdjulian.tippkurve.save.OpenSaves
@@ -129,6 +131,7 @@ internal data class HomeState(
         get() = upcoming?.takeIf { season == null }?.let { days ->
             (days.find { day -> day.tips.any(OwnTip::editable) } ?: days.firstOrNull())?.matchday
         }
+    val matchdayNames: MatchdayNames get() = MatchdayNames(overview?.matchdayNames.orEmpty())
     val openBonusTips: Int? get() = bonus?.count { it.isOpen }
 
     /** By question id, only for questions the current league table can answer. */
@@ -171,6 +174,7 @@ internal class HomeViewModel(
     val duelTips = DuelTips(repository, settings)
     private val bonusDates = BonusDates(settings)
     val reminders = Reminders(settings, repository)
+    val chatNews = ChatNews(settings, repository)
 
     private data class TipGroup(val community: Community, val matchday: Int)
 

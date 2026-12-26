@@ -23,6 +23,10 @@ interface KicktippRepository {
     suspend fun tipRules(community: String, season: Season? = null): List<TipRule>
     suspend fun seasonOverview(community: String, season: Season? = null): SeasonOverview
     suspend fun archivedSeasons(community: String, latestId: String): List<Season>
+    suspend fun chats(community: String): List<Chat>
+
+    /** Only the latest ones, because Kicktipp loads older messages while scrolling. */
+    suspend fun chatMessages(community: String, chatId: String): List<ChatMessage>
 }
 
 private const val UPCOMING_MATCHDAYS = 2
@@ -119,6 +123,11 @@ internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHt
         val html = http.archivePage(community, "/$community/gesamtuebersicht?tippsaisonId=$latestId")
         return parse(html) { KicktippParser.archivedSeasons(it, latestId) }
     }
+
+    override suspend fun chats(community: String): List<Chat> = parse(http.page("/$community/chatliste"), KicktippParser::chats)
+
+    override suspend fun chatMessages(community: String, chatId: String): List<ChatMessage> =
+        parse(http.page("/$community/chat?chatId=$chatId"), KicktippParser::chatMessages)
 
     private suspend fun groupPage(community: String, page: String, season: Season?, parameter: String?): String {
         val query = listOfNotNull(season?.let { "tippsaisonId=${it.id}" }, parameter).joinToString("&")

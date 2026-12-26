@@ -48,6 +48,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.BonusAnswer
 import io.github.cmdjulian.tippkurve.kicktipp.BonusQuestion
 import io.github.cmdjulian.tippkurve.kicktipp.BonusTip
 import io.github.cmdjulian.tippkurve.kicktipp.MatchResult
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayNames
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import io.github.cmdjulian.tippkurve.kicktipp.OwnBonusTip
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTip
@@ -95,7 +96,7 @@ internal fun TipsTab(
     if (tips.isEmpty()) return Message("Für diesen Spieltag gibt es noch keine Spiele.")
     CardGrid {
         dueTips?.let { due ->
-            fullLine { DueTipsPanel(due, onClick = { viewModel.selectMatchday(due.matchday) }.takeIf { due.matchday != overview.matchday }) }
+            fullLine { DueTipsPanel(due, state.matchdayNames, onClick = { viewModel.selectMatchday(due.matchday) }.takeIf { due.matchday != overview.matchday }) }
         }
         if (hasStarted) {
             fullLine {
@@ -182,14 +183,14 @@ private fun EditableTip(
 
 /** [onClick] leads to the matchday, and is null if it is already open. */
 @Composable
-private fun DueTipsPanel(due: MissingTips, onClick: (() -> Unit)?) {
+private fun DueTipsPanel(due: MissingTips, names: MatchdayNames, onClick: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     Panel(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CountBadge(due.tips.size)
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${if (due.tips.size == 1) "Tipp fehlt" else "Tipps fehlen"} für den ${due.matchday}. Spieltag",
+                    "${if (due.tips.size == 1) "Tipp fehlt" else "Tipps fehlen"} für ${names.accusative(due.matchday)}",
                     fontWeight = FontWeight.Bold,
                 )
                 Text(

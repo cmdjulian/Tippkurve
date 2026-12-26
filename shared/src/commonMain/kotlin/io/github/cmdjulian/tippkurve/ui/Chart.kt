@@ -83,8 +83,8 @@ internal fun ChartTooltip(anchor: Float, content: @Composable ColumnScope.() -> 
     )
 }
 
-/** Round values from zero up to at most [maximum], such as 0, 50, 100. */
-internal fun axisTicks(maximum: Int, maxSteps: Int = 5): List<Int> {
-    val step = generateSequence(1) { it * 10 }.flatMap { sequenceOf(it, it * 2, it * 5) }.first { maximum / it <= maxSteps }
-    return (0..maximum step step).toList()
+/** Round values from [minimum] up to at most [maximum], such as 0, 50, 100. */
+internal fun axisTicks(maximum: Int, minimum: Int = 0, maxSteps: Int = 5): List<Int> {
+    val step = generateSequence(1) { it * 10 }.flatMap { sequenceOf(it, it * 2, it * 5) }.first { (maximum - minimum) / it <= maxSteps }
+    return (0..maximum step step).filter { it >= minimum }
 }

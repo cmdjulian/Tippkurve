@@ -1,5 +1,6 @@
 package io.github.cmdjulian.tippkurve.analytics
 
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayNames
 import io.github.cmdjulian.tippkurve.kicktipp.SeasonOverview
 import io.github.cmdjulian.tippkurve.kicktipp.SeasonPlayer
 
@@ -21,7 +22,11 @@ internal data class PlayerStats(
     val worst: MatchdayPoints? get() = matchdays.minByOrNull(MatchdayPoints::points)
 }
 
-internal data class SeasonStats(val matchdays: List<Int>, val players: List<PlayerStats>) {
+internal data class SeasonStats(
+    val matchdays: List<Int>,
+    val players: List<PlayerStats>,
+    val names: MatchdayNames = MatchdayNames(),
+) {
     val groupAverage: Double get() = players.map(PlayerStats::average).averageOrZero()
 
     /** Everybody's points on one matchday, best first. */
@@ -33,7 +38,7 @@ internal data class SeasonStats(val matchdays: List<Int>, val players: List<Play
 
 internal const val FORM_MATCHDAYS = 5
 
-internal fun seasonStats(season: SeasonOverview): SeasonStats {
+internal fun seasonStats(season: SeasonOverview, names: MatchdayNames = MatchdayNames()): SeasonStats {
     val matchdays = season.players.flatMap { it.pointsByMatchday.keys }.distinct().sorted()
         // A group that was created during the season has zeros for everybody until it started.
         .dropWhile { day -> season.players.all { (it.pointsByMatchday[day] ?: 0) == 0 } }
@@ -50,7 +55,7 @@ internal fun seasonStats(season: SeasonOverview): SeasonStats {
             wins = points.filter { it.points > 0 && it.points == bestPoints[it.matchday] },
         )
     }
-    return SeasonStats(matchdays, players)
+    return SeasonStats(matchdays, players, names)
 }
 
 private fun List<Double>.averageOrZero(): Double = if (isEmpty()) 0.0 else average()

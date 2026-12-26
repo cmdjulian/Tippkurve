@@ -6,13 +6,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import dev.nucleusframework.notification.AuthorizationOption
 import dev.nucleusframework.notification.DateComponents
+import dev.nucleusframework.notification.DeliveredNotification
 import dev.nucleusframework.notification.NotificationCenter
+import dev.nucleusframework.notification.NotificationCenterDelegate
 import dev.nucleusframework.notification.NotificationContent
 import dev.nucleusframework.notification.NotificationRequest
+import dev.nucleusframework.notification.NotificationResponse
 import dev.nucleusframework.notification.NotificationSound
 import dev.nucleusframework.notification.NotificationTrigger
+import dev.nucleusframework.notification.PresentationOption
 import dev.nucleusframework.notification.common.NotificationManager
 import dev.nucleusframework.notification.common.notification
+import io.github.cmdjulian.tippkurve.BackgroundApp
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import kotlin.time.Duration
@@ -27,7 +32,9 @@ internal actual fun reminderDelivery(): ReminderDelivery = if (isMac) MacReminde
 /** macOS shows the reminders by itself, even if the app is closed. */
 private object MacReminderDelivery : ReminderDelivery {
     // macOS only accepts notifications from a packaged app.
-    override val isAvailable: Boolean by lazy { System.getProperty("jpackage.app-path") != null && NotificationCenter.isAvailable }
+    override val isAvailable: Boolean by lazy {
+        (BackgroundApp.isInstalled && NotificationCenter.isAvailable).also { if (it) NotificationCenter.setDelegate(MacNotificationDelegate) }
+    }
     override val checkAhead: Duration get() = 5.minutes
 
     override fun schedule(reminders: List<Reminder>, nextCheck: Instant?) {
@@ -59,7 +66,23 @@ private object MacReminderDelivery : ReminderDelivery {
         }
     }
 
+    override fun showNow(key: String, group: String, title: String, text: String) {
+        if (!isAvailable) return
+        val content = NotificationContent(title = title, body = text, sound = NotificationSound.Default, threadIdentifier = group)
+        NotificationCenter.add(NotificationRequest(identifier = key, content = content, trigger = null))
+    }
+
+    override fun watchChats(on: Boolean) = Unit
+
     override fun show(reminder: Reminder) = Unit
+}
+
+/** Without it, macOS shows nothing while the app is in front, and a click does not bring back a closed window. */
+private object MacNotificationDelegate : NotificationCenterDelegate {
+    override fun willPresent(notification: DeliveredNotification): Set<PresentationOption> =
+        setOf(PresentationOption.BANNER, PresentationOption.SOUND)
+
+    override fun didReceive(response: NotificationResponse) = BackgroundApp.onOpen()
 }
 
 /** Windows and Linux only show reminders while the app runs. */
@@ -70,8 +93,14 @@ private object DesktopReminderDelivery : ReminderDelivery {
     override fun schedule(reminders: List<Reminder>, nextCheck: Instant?) = Unit
 
     override fun show(reminder: Reminder) {
-        notification(title = reminder.title, message = reminder.text).send()
+        showNow(reminder.key, reminder.community, reminder.title, reminder.text)
     }
+
+    override fun showNow(key: String, group: String, title: String, text: String) {
+        notification(title = title, message = text, onActivated = { BackgroundApp.onOpen() }).send()
+    }
+
+    override fun watchChats(on: Boolean) = Unit
 }
 
 @Composable

@@ -82,15 +82,16 @@ class RaceTest {
         val days = listOf(day(timed, Goal(93, Score(1, 0))), day(untimed))
 
         val withoutBonus = assertNotNull(seasonRace(days, mapOf("Anna" to 8, "Ben" to 0)))
-        assertNull(withoutBonus.bonusStep)
+        assertNull(withoutBonus.bonus)
         // A goal in stoppage time counts from the final whistle on, which is not at the very end of the axis.
         assertEquals(listOf(4, 4), withoutBonus.stepAt(90f).points)
         assertEquals(listOf(8, 0), withoutBonus.stepAt(withoutBonus.end).points)
         assertTrue(withoutBonus.end < withoutBonus.axisEnd)
 
         val withBonus = assertNotNull(seasonRace(days, mapOf("Anna" to 8, "Ben" to 12)))
-        assertEquals(listOf(8, 0), withBonus.stepAt(withBonus.end).points)
-        assertEquals(listOf(8, 12), withBonus.stepAt(withBonus.axisEnd).points)
+        assertEquals(listOf(0, 12), withBonus.bonus)
+        assertEquals(listOf(4, 16), withBonus.stepAt(90f).points)
+        assertEquals(listOf(8, 12), withBonus.stepAt(withBonus.end).points)
         assertEquals(listOf(8, 12), withBonus.finalPoints)
     }
 

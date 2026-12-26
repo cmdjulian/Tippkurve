@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayNames
 import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import io.github.cmdjulian.tippkurve.ui.Chevron
 import io.github.cmdjulian.tippkurve.ui.ChevronButton
@@ -70,7 +71,7 @@ internal fun MatchdaySwitcher(
                 Chevron(ChevronDirection.Down, colors.primary, Modifier.padding(start = 6.dp), size = 14.dp)
             }
             Menu(pickerOpen, onDismiss = { onPickerOpen(false) }, offsetX = (titleWidth - pickerWidth) / 2) {
-                MatchdayPicker(matchday, nextMatchday, overview.lastMatchday) {
+                MatchdayPicker(matchday, nextMatchday, overview.lastMatchday, MatchdayNames(overview.matchdayNames)) {
                     onPickerOpen(false)
                     if (it != matchday) onSelect(it)
                 }
@@ -86,7 +87,7 @@ internal fun MatchdaySwitcher(
 }
 
 @Composable
-private fun MatchdayPicker(selected: Int, next: Int?, last: Int, onSelect: (Int) -> Unit) {
+private fun MatchdayPicker(selected: Int, next: Int?, last: Int, names: MatchdayNames, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -107,7 +108,7 @@ private fun MatchdayPicker(selected: Int, next: Int?, last: Int, onSelect: (Int)
                             .border(2.dp, if (isNext) colors.secondary else Color.Transparent, CircleShape)
                             .then(if (isSelected) Modifier.focusRequester(focus) else Modifier)
                             .selectable(isSelected) { onSelect(day) }
-                            .semantics { contentDescription = "$day. Spieltag" + if (isNext) ", als Nächstes" else "" },
+                            .semantics { contentDescription = names.of(day) + if (isNext) ", als Nächstes" else "" },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

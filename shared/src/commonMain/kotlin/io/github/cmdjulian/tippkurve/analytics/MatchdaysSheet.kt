@@ -110,7 +110,7 @@ private fun DayLine(day: MatchdayPoints, stats: SeasonStats, isOpen: Boolean, on
     ) {
         PositionMark(place, colors.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
-            Text("${day.matchday}. Spieltag", fontWeight = FontWeight.Bold)
+            Text(stats.names.of(day.matchday), fontWeight = FontWeight.Bold)
             Text(
                 "Schnitt der Runde: ${all.map { it.second }.average().oneDecimal()}",
                 style = MaterialTheme.typography.labelMedium,

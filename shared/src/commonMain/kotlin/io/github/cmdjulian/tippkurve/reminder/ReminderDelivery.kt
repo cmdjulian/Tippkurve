@@ -18,6 +18,12 @@ internal interface ReminderDelivery {
     /** Replaces everything that was planned before. The app should get to run at [nextCheck] if that is possible. */
     fun schedule(reminders: List<Reminder>, nextCheck: Instant?)
 
+    /** Shows something at once, and replaces what was shown for the same [key]. */
+    fun showNow(key: String, group: String, title: String, text: String)
+
+    /** Lets the app look for new chat messages from time to time while it is closed, if that is possible. */
+    fun watchChats(on: Boolean)
+
     /** Does nothing if the system shows reminders by itself. */
     fun show(reminder: Reminder)
 }

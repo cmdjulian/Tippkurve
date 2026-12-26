@@ -8,6 +8,8 @@ import io.github.cmdjulian.tippkurve.kicktipp.OwnTips
 import io.github.cmdjulian.tippkurve.kicktipp.upcomingTips
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -52,7 +54,7 @@ internal class Reminders(
     }
 
     /** Runs for as long as the app is open. */
-    suspend fun run() {
+    suspend fun run() = running.withLock {
         while (true) {
             if (isEnabled == true && now() >= nextCheck) check()
             delay(1.minutes)
@@ -112,12 +114,17 @@ internal class Reminders(
     }
 
     private companion object {
+        /** A hidden desktop app and its window must not both show the same reminder. */
+        val running = Mutex()
+
         const val ENABLED_KEY = "reminders"
         const val PLAN_KEY = "reminderPlan"
-        const val CHECK_KEY = "reminderCheck"
 
         // On a computer a setting can only hold 8192 characters.
         const val MAX_PLANNED = 24
         val MAX_CHECK = 25.seconds
     }
 }
+
+/** Also read by iOS to plan its background task. */
+internal const val CHECK_KEY = "reminderCheck"

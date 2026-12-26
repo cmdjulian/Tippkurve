@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.cmdjulian.tippkurve.Autostart
 import io.github.cmdjulian.tippkurve.kicktipp.RankingRow
 import io.github.cmdjulian.tippkurve.ui.AppDialog
 import io.github.cmdjulian.tippkurve.ui.AppIcon
@@ -42,6 +43,10 @@ internal fun SettingsDialog(
     /** Null if the app cannot show any. */
     remindersOn: Boolean?,
     onSwitchReminders: (Boolean) -> Unit,
+    chatsOn: Boolean,
+    onSwitchChats: (Boolean) -> Unit,
+    /** Null where the app cannot start by itself. */
+    autostart: Autostart?,
     onChangeName: () -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit,
@@ -50,6 +55,10 @@ internal fun SettingsDialog(
         Setting("Design") { ThemeChoices() }
         if (remindersOn != null) {
             Setting("Erinnerung an fehlende Tipps") { Switch(remindersOn, onSwitchReminders, colors = brandSwitchColors()) }
+            Setting("Neue Chatnachrichten") { Switch(chatsOn, onSwitchChats, colors = brandSwitchColors()) }
+        }
+        if (autostart != null) {
+            Setting("Beim Anmelden starten", "Läuft auch ohne Fenster weiter") { Switch(autostart.isOn, autostart::switch, colors = brandSwitchColors()) }
         }
         Setting("Dein Name") { LinkButton(state.standing?.name ?: state.participant?.name ?: "Auswählen", AppIcon.Person, "Anderen Namen wählen", onChangeName) }
         Setting("Kicktipp-Konto") { LinkButton("Abmelden", AppIcon.Logout, "Abmelden", onLogout) }
@@ -73,9 +82,12 @@ private fun LinkButton(text: String, icon: AppIcon, action: String, onClick: () 
 }
 
 @Composable
-private fun Setting(title: String, content: @Composable () -> Unit) {
+private fun Setting(title: String, note: String? = null, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.padding(end = 16.dp))
+        Column(Modifier.padding(end = 16.dp)) {
+            Text(title)
+            if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { content() }
     }
 }

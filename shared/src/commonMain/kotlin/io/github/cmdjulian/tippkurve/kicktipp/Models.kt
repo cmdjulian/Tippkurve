@@ -61,6 +61,8 @@ data class MatchdayOverview(
     val ranking: List<RankingRow>,
     /** Short forms of the teams on this matchday, such as "FCB", to their full names. */
     val teamCodes: Map<String, String>,
+    /** What Kicktipp calls each matchday of the season, such as "3. Spieltag" or "Achtelfinale". */
+    val matchdayNames: Map<Int, String> = emptyMap(),
 )
 
 /** What Kicktipp sends for a bonus answer that is left open. */

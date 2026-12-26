@@ -14,6 +14,7 @@ class KicktippParserTest {
         assertEquals(14, overview.matchday)
         assertEquals("14. Spieltag", overview.label)
         assertEquals(15, overview.lastMatchday)
+        assertEquals(mapOf(14 to "14. Spieltag", 15 to "15. Spieltag"), overview.matchdayNames)
         assertEquals(
             listOf(
                 MatchResult("18.12.26 20:30", "FC Bayern München", "Werder Bremen", Score(2, 0), finished = true),
@@ -184,6 +185,20 @@ class KicktippParserTest {
         assertEquals(Score(7, 1), match.score)
         assertTrue(match.finished)
         assertEquals(Quota(3, 6, 9), match.quota)
+    }
+
+    @Test
+    fun readsChats() {
+        val list = """<div id="chats"><div class="chat"><a href="/r/chat?chatId=7"><div class="title"><div class="text">Logbuch</div><div class="date">30.08.2026</div></div>
+            <div class="inhalt"><div class="text">Neue Regel…</div></div></a></div>
+            <div class="chat"><a href="/r/chat?chatId=8"><div class="title"><div class="text">Forum</div></div><div class="inhalt"><div class="text">Keine Nachrichten vorhanden.</div></div></a></div></div>"""
+        assertEquals(
+            listOf(Chat("7", "Logbuch", "30.08.2026", "Neue Regel…"), Chat("8", "Forum", "", "Keine Nachrichten vorhanden.")),
+            KicktippParser.chats(list),
+        )
+        val chat = """<div data-nachrichtid="12" class="nachrichtrow left"><div class="absender absender51">Ben</div><div class="time">14:21</div><div class="text"><pre>Hallo</pre></div></div>
+            <div data-nachrichtid="11" class="nachrichtrow right"><div class="absender">Anna</div><div class="text"><pre>Hi</pre></div></div>"""
+        assertEquals(listOf(ChatMessage(12, "Ben", "Hallo", isOwn = false), ChatMessage(11, "Anna", "Hi", isOwn = true)), KicktippParser.chatMessages(chat))
     }
 
     private companion object {

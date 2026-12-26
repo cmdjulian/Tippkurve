@@ -12,6 +12,8 @@ dependencies {
     implementation(libs.compose.ui)
     // Brings its own main dispatcher, so kotlinx-coroutines-swing must not be added.
     implementation(libs.nucleus.application)
+    implementation(libs.nucleus.autolaunch)
+    implementation(libs.nucleus.tray)
     // For the default architecture-specific Skia library.
     implementation(compose.desktop.currentOs)
 

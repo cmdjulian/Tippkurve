@@ -1,20 +1,14 @@
 # To-dos
 
 ## Next
-- [ ] Reminders of missing tips: see one arrive in the packaged app on macOS, and test Windows and Linux. Android and iOS
-      work. Windows may need the shortcut with an app id that the installer has to create
-- [ ] More notifications, each kind with its own switch in the settings
-      - New chat messages. Kicktipp's push service only serves its own app, so ours has to look for them in the background:
-        Android about every 15 minutes at best, iOS whenever the system allows it, desktop while the app runs
-      - Maybe: results of a matchday, a new place in the ranking
-      - Desktop: optionally start with the system and keep running in the menu bar or tray
-- [ ] Zoom into the points curves, because some of them span several days: pinch on touch screens, mouse wheel or
-      trackpad and keys on the desktop, move sideways while zoomed in, and a quick way back to the whole curve.
+- [ ] Notifications: test on Windows, where toasts may need the shortcut with an app id that the installer has to create,
+      and see new chat messages arrive in the background on Android and iOS
+- [ ] Maybe more notifications, each with its own switch: results of a matchday, a new place in the ranking
 
 ## Feature parity with Kicktipp
 - [ ] Create, find and join groups
 - [ ] Admin area ("Spielleiter")
-- [ ] Chats
+- [ ] Chats: read and write. So far there are only notifications of new messages, and a click just opens the app
 - [ ] Fixtures, league table and rules as pages
 - [ ] "Wunschergebnis"
 
@@ -35,10 +29,7 @@
       account that joins the group, reads news, lineups, form and odds, and submits its tips by itself. It reuses the
       Kicktipp code of `shared`. One round of tips the day before, one shortly before the deadline with the lineups.
       It never touches the user's own tips. Open: provider (OpenAI, Claude, Gemini), where it runs, Kicktipp's terms.
+- [ ] Info tab with general Bundesliga statistics, independent of the own tips
 - [ ] Test more competitions: DFB-Pokal, Premier League, Super League, Europa League, Champions League
 - [ ] Test on Windows and Linux
 - [ ] Ask Kicktipp for permission before publishing
-
-## Known gaps
-- [ ] Points curve "Saison" counts bonus points only at the end
-- [ ] Analytics calls knockout rounds "15. Spieltag" instead of "Finale"
