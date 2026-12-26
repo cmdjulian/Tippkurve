@@ -29,31 +29,32 @@ internal expect object SessionCookies {
 internal class KicktippHttp(private val client: HttpClient = createHttpClient(), private val sessionHeader: suspend () -> String = SessionCookies::header) {
     suspend fun page(path: String): String = open(path).html
 
-    /** The same, and also tells where Kicktipp led to. */
-    suspend fun open(path: String): KicktippPage = mutex.withLock { load(path) }
+    /** The same, and also tells where Kicktipp led to. [archiveOf] is the group if the page belongs to an archived season. */
+    suspend fun open(path: String, archiveOf: String? = null): KicktippPage = mutex.withLock { closingArchive(archiveOf) { load(path) } }
+
+    /** Loads a page of an archived season. */
+    suspend fun archivePage(community: String, path: String): String = open(path, archiveOf = community).html
 
     /**
-     * Loads a page of an archived season. Kicktipp then keeps showing that season for the rest of the session,
+     * Kicktipp keeps showing an archived season for the rest of the session once it was opened,
      * so the archive is closed again before any other request can run.
      */
-    suspend fun archivePage(community: String, path: String): String = mutex.withLock {
-        try {
-            load(path).html
-        } finally {
-            withContext(NonCancellable) { load("/$community/gesamtuebersicht?archivClose=true") }
-        }
+    private suspend fun closingArchive(community: String?, request: suspend () -> KicktippPage): KicktippPage = try {
+        request()
+    } finally {
+        if (community != null) withContext(NonCancellable) { load("/$community/gesamtuebersicht?archivClose=true") }
     }
 
     /** Sends a form and returns the page that Kicktipp shows afterwards. */
     suspend fun submit(path: String, fields: List<Pair<String, String>>): String = mutex.withLock { load(path, fields).html }
 
     /** Sends [form] with [fields], see [PageForm.filledIn], and returns where Kicktipp led to. */
-    suspend fun send(form: PageForm, fields: List<Pair<String, String>>): KicktippPage {
+    suspend fun send(form: PageForm, fields: List<Pair<String, String>>, archiveOf: String? = null): KicktippPage {
         // Never anywhere else, because the session goes with it.
         if (!form.action.startsWith("/") || form.action.startsWith("//")) throw KicktippException.UnexpectedPage()
-        if (form.isPost) return mutex.withLock { load(form.action, fields) }
+        if (form.isPost) return mutex.withLock { closingArchive(archiveOf) { load(form.action, fields) } }
         val query = parameters { fields.forEach { (name, value) -> append(name, value) } }.formUrlEncode()
-        return open(form.action.substringBefore('?') + "?" + query)
+        return open(form.action.substringBefore('?') + "?" + query, archiveOf)
     }
 
     private suspend fun load(path: String, form: List<Pair<String, String>>? = null): KicktippPage {

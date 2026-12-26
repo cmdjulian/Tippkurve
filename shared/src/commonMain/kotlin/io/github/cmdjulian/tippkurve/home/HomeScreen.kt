@@ -56,10 +56,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.admin.AdminPage
+import io.github.cmdjulian.tippkurve.admin.AdminViewModel
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.autostart
 import io.github.cmdjulian.tippkurve.chat.ChatPage
 import io.github.cmdjulian.tippkurve.groups.GroupsSheet
+import io.github.cmdjulian.tippkurve.inbox.InboxEntry
 import io.github.cmdjulian.tippkurve.inbox.InboxSheet
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
 import io.github.cmdjulian.tippkurve.league.LeaguePage
@@ -109,8 +111,10 @@ internal fun HomeScreen(
     // A link from another page, unlike the menu, shows an arrow back to it.
     var cameByLink by rememberSaveable { mutableStateOf(false) }
 
+    val hooks = remember { PageHooks() }
+
     fun open(target: HomeTab, byLink: Boolean = false) {
-        if (target == selectedTab) return
+        if (target == selectedTab || hooks.onLeave { open(target, byLink) }) return
         history = (history + selectedTab).takeLast(MAX_HISTORY)
         selectedTab = target
         cameByLink = byLink
@@ -153,6 +157,7 @@ internal fun HomeScreen(
             viewModel.reminders.clear()
             viewModel.chatNews.clear()
             viewModel.inbox.clear()
+            AdminViewModel.forgetAll()
             onLogout()
         }
     }
@@ -193,13 +198,19 @@ internal fun HomeScreen(
         }
     }
     if (inboxOpen) {
-        InboxSheet(
-            inbox,
-            onOpen = { entry ->
-                inboxOpen = false
+        fun openEntry(entry: InboxEntry) {
+            // Before the group changes, because the question is about this one.
+            if (!hooks.onLeave { openEntry(entry) }) {
                 state.communities.find { it.slug == entry.community && it != state.community }?.let(viewModel::selectCommunity)
                 open(if (entry.topic?.toIntOrNull() == null) HomeTab.Bonus else HomeTab.Tips, byLink = true)
                 entry.topic?.toIntOrNull()?.takeIf { state.community?.slug == entry.community && state.season == null }?.let(viewModel::selectMatchday)
+            }
+        }
+        InboxSheet(
+            inbox,
+            onOpen = {
+                inboxOpen = false
+                openEntry(it)
             },
             onDismiss = { inboxOpen = false },
         )
@@ -263,6 +274,7 @@ internal fun HomeScreen(
 
         fun onKey(event: KeyEvent): Boolean {
             if (!isOpen && pickerKeys.onKey(event)) return true
+            if (isOpen && !showMenu && hooks.onKey(event)) return true
             val overview = state.overview?.takeIf { tab == HomeTab.Tips || tab == HomeTab.Ranking }
             val chosenTab = event.digitIndex?.let(tabs::getOrNull)
             when {
@@ -404,7 +416,7 @@ internal fun HomeScreen(
                                 lastSlug = lastSlug,
                                 pickerKeys = pickerKeys,
                                 viewModel = viewModel,
-                                context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired) },
+                                context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired, hooks) },
                                 onOpenMatchday = {
                                     open(HomeTab.Tips, byLink = true)
                                     viewModel.selectMatchday(it)

@@ -1,5 +1,6 @@
 package io.github.cmdjulian.tippkurve.home
 
+import androidx.compose.ui.input.key.KeyEvent
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.Season
 
@@ -10,4 +11,14 @@ internal data class PageContext(
     val season: Season?,
     val refreshes: Int,
     val onSessionExpired: () -> Unit,
+    val hooks: PageHooks = PageHooks(),
 )
+
+/** What the open page decides before the screen around it does. */
+internal class PageHooks {
+    /** Returns true for the keys that the page uses itself. */
+    var onKey: (KeyEvent) -> Boolean = { false }
+
+    /** Returns true if the page first asks the user, and goes on with the given action afterwards. */
+    var onLeave: (() -> Unit) -> Boolean = { false }
+}
