@@ -335,7 +335,7 @@ internal object KicktippParser {
         return pieces.filter { it.any(Char::isLetterOrDigit) }
     }
 
-    private fun score(cell: Element): Score? {
+    fun score(cell: Element): Score? {
         val home = cell.selectFirst(".kicktipp-heim")
         val away = cell.selectFirst(".kicktipp-gast")
         if (home != null && away != null) return scoreOf(home.text(), away.text())
