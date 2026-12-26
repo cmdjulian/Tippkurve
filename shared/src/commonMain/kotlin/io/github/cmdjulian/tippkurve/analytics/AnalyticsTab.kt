@@ -1,8 +1,5 @@
 package io.github.cmdjulian.tippkurve.analytics
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +36,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -48,6 +44,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import io.github.cmdjulian.tippkurve.bonus.SeasonCurve
+import io.github.cmdjulian.tippkurve.bonus.bonusJumps
 import io.github.cmdjulian.tippkurve.extraColors
 import io.github.cmdjulian.tippkurve.home.CardGrid
 import io.github.cmdjulian.tippkurve.home.HomeState
@@ -55,22 +53,41 @@ import io.github.cmdjulian.tippkurve.home.Message
 import io.github.cmdjulian.tippkurve.home.Panel
 import io.github.cmdjulian.tippkurve.home.cardSpacing
 import io.github.cmdjulian.tippkurve.home.isMe
+import io.github.cmdjulian.tippkurve.kicktipp.BonusTip
+import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
 import io.github.cmdjulian.tippkurve.ui.ChartTooltip
 import io.github.cmdjulian.tippkurve.ui.HINT_MARK
 import io.github.cmdjulian.tippkurve.ui.Hint
 import io.github.cmdjulian.tippkurve.ui.axisTicks
 import io.github.cmdjulian.tippkurve.ui.chartPointer
+import io.github.cmdjulian.tippkurve.ui.playerColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-internal fun AnalyticsTab(state: HomeState) {
+internal fun AnalyticsTab(state: HomeState, loadMatchday: suspend (Int) -> MatchdayOverview, onOpenMatchday: (Int) -> Unit) {
     val season = state.seasonOverview
     if (state.seasonFailed) return Message("Die Statistik konnte nicht geladen werden. Zieh zum Aktualisieren.")
     if (season == null) return Message("Statistik wird geladen …")
     val stats = remember(season) { seasonStats(season) }
     if (stats.matchdays.isEmpty()) return Message("Sobald der erste Spieltag gewertet ist, siehst du hier deine Statistik.")
     val me = stats.players.find { state.isMe(it.player.participantId, it.player.name) }
+
+    val curve = remember(stats, state.bonus, state.bonusMatchdays, state.leagueTable, state.overview) {
+        val trends = if (state.season == null) state.bonusTrends.values else emptyList()
+        val forecast = stats.players.associate { stat ->
+            stat.player.participantId to trends.sumOf { it.points(stat.player.participantId) ?: 0 }
+        }
+        SeasonCurve(
+            stats = stats,
+            jumps = bonusJumps(stats, state.bonus.orEmpty().mapNotNull(BonusTip::question), state.bonusMatchdays),
+            forecast = forecast.takeIf { points -> points.values.any { it > 0 } },
+        )
+    }
+
+    val colors = playerColors(stats.players.map { it.player.participantId }, me?.player?.participantId)
+    var details by remember(stats) { mutableStateOf<FigureDetails?>(null) }
+    details?.let { MatchdaysSheet(it, state, stats, loadMatchday, onOpenMatchday) { details = null } }
 
     CardGrid(minColumnWidth = 360.dp, maxColumns = 2) {
         if (me == null) {
@@ -81,24 +98,64 @@ internal fun AnalyticsTab(state: HomeState) {
                 )
             }
         } else {
-            fullLine { KeyFigures(me, stats) }
+            fullLine { KeyFigures(me, stats) { details = it } }
         }
-        fullLine { CurvePanel(stats, me) }
+        fullLine { CurvePanel(curve, me, colors) }
         if (me != null) item { MatchdayPanel(me, stats) }
-        item { AveragePanel(stats, me) }
+        item { AveragePanel(stats, me, colors) }
     }
 }
 
 @Composable
-private fun KeyFigures(me: PlayerStats, stats: SeasonStats) {
+private fun KeyFigures(me: PlayerStats, stats: SeasonStats, onOpen: (FigureDetails) -> Unit) {
+    val latestFirst = me.matchdays.asReversed()
     val averages: @Composable RowScope.() -> Unit = {
-        Figure("Ø pro Spieltag", me.average.oneDecimal(), "Runde: ${stats.groupAverage.oneDecimal()}", "Deine Punkte pro gewertetem Spieltag, ohne Bonus. „Runde“ ist der Schnitt aller Mitspieler.", Modifier.weight(1f))
-        Figure("Form", me.form.oneDecimal(), "Ø letzte $FORM_MATCHDAYS Spieltage", "Dein Schnitt der letzten $FORM_MATCHDAYS Spieltage. Liegt er über deinem Gesamtschnitt, läuft es gerade gut.", Modifier.weight(1f))
+        Figure(
+            "Ø pro Spieltag",
+            me.average.oneDecimal(),
+            "Runde: ${stats.groupAverage.oneDecimal()}",
+            "Deine Punkte pro gewertetem Spieltag, ohne Bonus. „Runde“ ist der Schnitt aller Mitspieler.",
+            latestFirst,
+            onOpen,
+        )
+        Figure(
+            "Form",
+            me.form.oneDecimal(),
+            "Ø letzte $FORM_MATCHDAYS Spieltage",
+            "Dein Schnitt der letzten $FORM_MATCHDAYS Spieltage. Liegt er über deinem Gesamtschnitt, läuft es gerade gut.",
+            latestFirst.take(FORM_MATCHDAYS),
+            onOpen,
+        )
     }
     val records: @Composable RowScope.() -> Unit = {
-        Figure("Bester", "${me.best?.points ?: 0}", "${me.best?.matchday}. Spieltag", "Deine meisten Punkte an einem einzelnen Spieltag.", Modifier.weight(1f))
-        Figure("Schwächster", "${me.worst?.points ?: 0}", "${me.worst?.matchday}. Spieltag", "Deine wenigsten Punkte an einem einzelnen Spieltag.", Modifier.weight(1f))
-        Figure("Tagessiege", "${me.matchdayWins}", "von ${stats.matchdays.size}", "Spieltage, an denen niemand mehr Punkte hatte als du. Geteilte Siege zählen mit.", Modifier.weight(1f))
+        Figure(
+            "Bester",
+            "${me.best?.points ?: 0}",
+            "${me.best?.matchday}. Spieltag",
+            "Deine meisten Punkte an einem einzelnen Spieltag.",
+            me.matchdays.sortedByDescending(MatchdayPoints::points).take(LISTED_RECORDS),
+            onOpen,
+            title = "Deine besten Spieltage",
+            openFirst = true,
+        )
+        Figure(
+            "Schwächster",
+            "${me.worst?.points ?: 0}",
+            "${me.worst?.matchday}. Spieltag",
+            "Deine wenigsten Punkte an einem einzelnen Spieltag.",
+            me.matchdays.sortedBy(MatchdayPoints::points).take(LISTED_RECORDS),
+            onOpen,
+            title = "Deine schwächsten Spieltage",
+            openFirst = true,
+        )
+        Figure(
+            "Tagessiege",
+            "${me.matchdayWins}",
+            "von ${stats.matchdays.size}",
+            "Spieltage, an denen niemand mehr Punkte hatte als du. Geteilte Siege zählen mit.",
+            me.wins.asReversed(),
+            onOpen,
+        )
     }
     val spacing = Arrangement.spacedBy(cardSpacing)
     BoxWithConstraints {
@@ -116,10 +173,20 @@ private fun KeyFigures(me: PlayerStats, stats: SeasonStats) {
     }
 }
 
+/** A click shows the matchdays behind the number. */
 @Composable
-private fun Figure(label: String, value: String, note: String, explanation: String, modifier: Modifier = Modifier) {
+private fun RowScope.Figure(
+    label: String,
+    value: String,
+    note: String,
+    explanation: String,
+    days: List<MatchdayPoints>,
+    onOpen: (FigureDetails) -> Unit,
+    title: String = label,
+    openFirst: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
-    Hint(explanation, modifier) {
+    Hint(explanation, Modifier.weight(1f), onClick = { onOpen(FigureDetails(title, explanation, days, openFirst)) }) {
         Panel {
             Text(label + HINT_MARK, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
             Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
@@ -128,25 +195,27 @@ private fun Figure(label: String, value: String, note: String, explanation: Stri
     }
 }
 
-private const val MAX_COLORED_PLAYERS = 6
+private const val LISTED_RECORDS = 5
+private const val MAX_LISTED_QUESTIONS = 4
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CurvePanel(stats: SeasonStats, me: PlayerStats?) {
+private fun CurvePanel(curve: SeasonCurve, me: PlayerStats?, playerColors: Map<String, Color>) {
+    val stats = curve.stats
     val scheme = MaterialTheme.colorScheme
     val others = stats.players.filter { it !== me }
     // In large groups only the leader stands out, everyone else stays in the background.
-    val highlighted = if (stats.players.size <= MAX_COLORED_PLAYERS) others else others.take(1)
-    val playerColors = MaterialTheme.extraColors.players
-    val colorOf = highlighted.mapIndexed { index, player -> player to playerColors[index % playerColors.size] }.toMap()
+    val colorOf = others.mapNotNull { player -> playerColors[player.player.participantId]?.let { player to it } }.toMap()
     val background = scheme.onSurfaceVariant.copy(alpha = 0.25f)
-    val progress = remember(stats) { Animatable(0f) }
-    LaunchedEffect(stats) { progress.animateTo(1f, tween(durationMillis = 1400, easing = FastOutSlowInEasing)) }
-    val maximum = stats.players.maxOf { it.cumulative.last() }.coerceAtLeast(1)
+    val maximum = curve.maximum
 
     Panel {
         Text("Saisonkurve", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Gesammelte Punkte ohne Bonus, höchster Wert: $maximum",
+            if (curve.forecast != null) {
+                "Gesammelte Punkte mit Bonus, gestrichelt die Prognose für offene Bonusfragen"
+            } else {
+                "Gesammelte Punkte mit Bonus"
+            },
             style = MaterialTheme.typography.labelMedium,
             color = scheme.onSurfaceVariant,
         )
@@ -158,7 +227,7 @@ private fun CurvePanel(stats: SeasonStats, me: PlayerStats?) {
         val axisWidth = remember(maximum, labelStyle, density) {
             measurer.measure("$maximum", labelStyle).size.width + with(density) { 8.dp.toPx() }
         }
-        val count = stats.matchdays.size
+        val count = stats.matchdays.size + if (curve.forecast != null) 1 else 0
         // The curves start at zero, so the first matchday is one step to the right.
         fun xOf(index: Int) = axisWidth + (width - axisWidth) * (index + 1) / count
         fun indexAt(x: Float) = ((x - axisWidth) / (width - axisWidth) * count - 1).roundToInt().coerceIn(0, count - 1)
@@ -178,45 +247,75 @@ private fun CurvePanel(stats: SeasonStats, me: PlayerStats?) {
                     val label = measurer.measure("$value", labelStyle)
                     drawText(label, topLeft = Offset(axisWidth - 8.dp.toPx() - label.size.width, y(value) - label.size.height / 2))
                 }
-                matchdayLabels(stats.matchdays, measurer, labelStyle, bottom + 6.dp.toPx(), ::xOf)
+                axisLabels(stats.matchdays.map { "$it." }, measurer, labelStyle, bottom + 6.dp.toPx(), ::xOf)
                 selected?.let {
                     drawLine(scheme.onSurface.copy(alpha = 0.5f), Offset(xOf(it), 0f), Offset(xOf(it), bottom), 1.dp.toPx())
                 }
+                fun marker(index: Int, text: String, color: Color, dashed: Boolean) {
+                    val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())).takeIf { dashed }
+                    drawLine(color, Offset(xOf(index), 0f), Offset(xOf(index), bottom), 1.5.dp.toPx(), pathEffect = dashes)
+                    // At the bottom, where the curves have long gone up.
+                    val label = measurer.measure(text, labelStyle.copy(color = color, fontWeight = FontWeight.Bold))
+                    val gap = 5.dp.toPx()
+                    val fits = xOf(index) + gap + label.size.width <= size.width
+                    val left = if (fits) xOf(index) + gap else xOf(index) - gap - label.size.width
+                    drawText(label, topLeft = Offset(left, bottom - label.size.height - (if (dashed) 4 else 20).dp.toPx()))
+                }
+                curve.jumps.forEach { marker(it.index, "Bonus", scheme.secondary, dashed = true) }
+                if (curve.forecast != null) marker(curve.lastIndex, "Heute", scheme.onSurface, dashed = false)
+
                 fun draw(player: PlayerStats, color: Color, width: Float) {
                     val path = Path().apply {
                         moveTo(axisWidth, bottom)
-                        player.cumulative.forEachIndexed { index, points -> lineTo(xOf(index), y(points)) }
+                        stats.matchdays.indices.forEach { index ->
+                            lineTo(xOf(index), y(curve.before(player, index)))
+                            lineTo(xOf(index), y(curve.at(player, index)))
+                        }
                     }
                     drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    if (curve.forecast != null) {
+                        val last = curve.lastIndex
+                        drawLine(
+                            color,
+                            Offset(xOf(last), y(curve.at(player, last))),
+                            Offset(xOf(last + 1), y(curve.at(player, last + 1))),
+                            width,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+                        )
+                    }
                     selected?.takeIf { color != background }?.let {
-                        drawCircle(scheme.surfaceVariant, 6.dp.toPx(), Offset(xOf(it), y(player.cumulative[it])))
-                        drawCircle(color, 4.dp.toPx(), Offset(xOf(it), y(player.cumulative[it])))
+                        drawCircle(scheme.surfaceVariant, 6.dp.toPx(), Offset(xOf(it), y(curve.at(player, it))))
+                        drawCircle(color, 4.dp.toPx(), Offset(xOf(it), y(curve.at(player, it))))
                     }
                 }
-                // Room for the thick line and the points at the edges.
-                clipRect(left = 0f, top = -8.dp.toPx(), right = (size.width + 8.dp.toPx()) * progress.value) {
-                    others.filter { it !in colorOf }.forEach { draw(it, background, 1.5.dp.toPx()) }
-                    colorOf.forEach { (player, color) -> draw(player, color, 2.5.dp.toPx()) }
-                    me?.let { draw(it, scheme.primary, 4.5.dp.toPx()) }
-                }
+                others.filter { it !in colorOf }.forEach { draw(it, background, 1.5.dp.toPx()) }
+                colorOf.forEach { (player, color) -> draw(player, color, 2.5.dp.toPx()) }
+                me?.let { draw(it, scheme.primary, 4.5.dp.toPx()) }
             }
             selected?.let { index ->
                 ChartTooltip(xOf(index)) {
-                    Text("${stats.matchdays[index]}. Spieltag", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
-                    (listOfNotNull(me) + colorOf.keys).sortedByDescending { it.cumulative[index] }.forEach { player ->
+                    Text(stats.matchdays.getOrNull(index)?.let { "$it. Spieltag" } ?: "Prognose mit offenen Bonusfragen", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+                    (listOfNotNull(me) + colorOf.keys).sortedByDescending { curve.at(it, index) }.forEach { player ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LegendEntry(player.player.name, colorOf[player] ?: scheme.primary)
                             Text(
-                                "${player.cumulative[index]}",
+                                "${curve.at(player, index)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Black,
                             )
                             Text(
-                                "+${player.matchdays[index].points}",
+                                "+${curve.at(player, index) - if (index == 0) 0 else curve.at(player, index - 1)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = scheme.secondary,
                             )
                         }
+                    }
+                    curve.jumps.find { it.index == index }?.let { jump ->
+                        jump.titles.take(MAX_LISTED_QUESTIONS).forEach {
+                            Text("Bonus: $it", Modifier.widthIn(max = 220.dp), style = MaterialTheme.typography.labelSmall, color = scheme.secondary)
+                        }
+                        val more = jump.titles.size - MAX_LISTED_QUESTIONS
+                        if (more > 0) Text("und $more weitere", style = MaterialTheme.typography.labelSmall, color = scheme.secondary)
                     }
                 }
             }
@@ -236,17 +335,17 @@ private fun LegendEntry(name: String, color: Color) {
     }
 }
 
-/** The numbers of the matchdays, leaving out as many as necessary to keep them readable. */
-private fun DrawScope.matchdayLabels(
-    matchdays: List<Int>,
+/** The labels of the matchdays, leaving out as many as necessary to keep them readable. */
+private fun DrawScope.axisLabels(
+    labels: List<String>,
     measurer: TextMeasurer,
     style: TextStyle,
     top: Float,
     centerOf: (Int) -> Float,
 ) {
     var end = Float.NEGATIVE_INFINITY
-    matchdays.forEachIndexed { index, matchday ->
-        val label = measurer.measure("$matchday.", style)
+    labels.forEachIndexed { index, text ->
+        val label = measurer.measure(text, style)
         val left = (centerOf(index) - label.size.width / 2).coerceAtMost(size.width - label.size.width)
         if (left > end) {
             drawText(label, topLeft = Offset(left, top))
@@ -315,7 +414,7 @@ private fun MatchdayPanel(me: PlayerStats, stats: SeasonStats) {
                         drawText(value, topLeft = topLeft)
                     }
                 }
-                matchdayLabels(me.matchdays.map(MatchdayPoints::matchday), measurer, axisStyle, bottom + 6.dp.toPx(), ::centerOf)
+                axisLabels(me.matchdays.map { "${it.matchday}." }, measurer, axisStyle, bottom + 6.dp.toPx(), ::centerOf)
             }
             selected?.let { index ->
                 val day = me.matchdays[index]
@@ -338,28 +437,7 @@ private fun MatchdayPanel(me: PlayerStats, stats: SeasonStats) {
     }
 }
 
-@Composable
-private fun AveragePanel(stats: SeasonStats, me: PlayerStats?) {
-    val colors = MaterialTheme.colorScheme
-    Panel {
-        Text("Durchschnitt im Vergleich", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        stats.players.sortedByDescending(PlayerStats::average).forEach { player ->
-            val isMe = player === me
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    player.player.name,
-                    Modifier.weight(1f),
-                    color = if (isMe) colors.primary else colors.onSurface,
-                    fontWeight = if (isMe) FontWeight.Black else FontWeight.Normal,
-                    maxLines = 1,
-                )
-                Text(player.average.oneDecimal(), fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-private fun Double.oneDecimal(): String {
+internal fun Double.oneDecimal(): String {
     val tenths = (this * 10).roundToInt()
     return "${tenths / 10},${tenths % 10}"
 }

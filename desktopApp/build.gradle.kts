@@ -26,6 +26,17 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "io.github.cmdjulian.tippkurve"
             packageVersion = "1.0.0"
+
+            macOS { iconFile = file("icons/icon.icns") }
+            windows { iconFile = file("icons/icon.ico") }
+            linux { iconFile = file("icons/icon.png") }
         }
+    }
+}
+
+// Without this, the Dock shows the Java icon when the app is started with hot reload from Android Studio.
+if (System.getProperty("os.name").startsWith("Mac")) {
+    tasks.withType<JavaExec>().configureEach {
+        jvmArgs("-Xdock:name=Tippkurve", "-Xdock:icon=${layout.projectDirectory.file("icons/icon.icns").asFile}")
     }
 }

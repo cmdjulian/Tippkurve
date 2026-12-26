@@ -8,12 +8,23 @@ data class Score(val home: Int, val away: Int) {
 }
 
 /** One match on the user's own prediction form. [editable] is false once the deadline has passed. */
-data class OwnTip(val kickoff: String, val home: String, val away: String, val tip: Score?, val editable: Boolean) {
+data class OwnTip(
+    val kickoff: String,
+    val home: String,
+    val away: String,
+    val tip: Score?,
+    val editable: Boolean,
+    /** Identifies the match on the form. Only known while the tip is [editable]. */
+    val id: String? = null,
+) {
     val isOpen: Boolean get() = editable && tip == null
 }
 
 /** [title] is the heading of the tip form, which contains the user's name. */
 data class OwnTips(val matchday: Int, val tips: List<OwnTip>, val title: String = "")
+
+/** The form as a browser would send it. It must keep fields that the app does not know. */
+data class TipForm(val action: String, val matchday: Int, val fields: List<Pair<String, String>>)
 
 /** [score] is null before kick-off, [finished] turns true at the final whistle. */
 data class MatchResult(
@@ -26,7 +37,8 @@ data class MatchResult(
     val quota: Quota? = null,
 )
 
-data class RankedTip(val tip: Score?, val points: Int)
+/** [placed] is also true for a tip that Kicktipp still hides, which it does for everybody until the deadline. */
+data class RankedTip(val tip: Score?, val points: Int, val placed: Boolean = tip != null)
 
 data class RankingRow(
     val participantId: String,
@@ -51,6 +63,16 @@ data class MatchdayOverview(
     val teamCodes: Map<String, String>,
 )
 
+/** What Kicktipp sends for a bonus answer that is left open. */
+internal const val NO_ANSWER = "-1"
+
+data class BonusOption(val value: String, val text: String)
+
+/** One answer that the user can pick. [selected] is the value of an option, or null while there is no answer. */
+data class BonusChoice(val field: String, val options: List<BonusOption>, val selected: String?) {
+    val answer: String? get() = options.find { it.value == selected }?.text
+}
+
 /** A question on the user's bonus form. [slots] is the number of answers it asks for. */
 data class OwnBonusTip(
     val deadline: String,
@@ -58,6 +80,8 @@ data class OwnBonusTip(
     val answers: List<String>,
     val slots: Int,
     val editable: Boolean,
+    /** One for every answer, and empty once the deadline has passed. */
+    val choices: List<BonusChoice> = emptyList(),
 )
 
 /** [answers] uses Kicktipp's short forms, such as "FCB". It is empty while Kicktipp still hides it. */
@@ -67,6 +91,8 @@ data class BonusAnswer(
     val answers: List<String>,
     val points: Int,
     val totalPoints: Int,
+    /** Those of [answers] that brought points. */
+    val correct: List<String> = emptyList(),
 )
 
 /** [results] stays empty until the answer is known. [pointsRule] is Kicktipp's text, such as "4 Punkte". */

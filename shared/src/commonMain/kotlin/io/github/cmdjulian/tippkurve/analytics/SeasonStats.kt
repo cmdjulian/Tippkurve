@@ -14,14 +14,21 @@ internal data class PlayerStats(
     /** Average of the last [FORM_MATCHDAYS] matchdays. */
     val form: Double,
     /** Matchdays on which nobody scored more. */
-    val matchdayWins: Int,
+    val wins: List<MatchdayPoints>,
 ) {
+    val matchdayWins: Int get() = wins.size
     val best: MatchdayPoints? get() = matchdays.maxByOrNull(MatchdayPoints::points)
     val worst: MatchdayPoints? get() = matchdays.minByOrNull(MatchdayPoints::points)
 }
 
 internal data class SeasonStats(val matchdays: List<Int>, val players: List<PlayerStats>) {
     val groupAverage: Double get() = players.map(PlayerStats::average).averageOrZero()
+
+    /** Everybody's points on one matchday, best first. */
+    fun pointsOn(matchday: Int): List<Pair<SeasonPlayer, Int>> {
+        val index = matchdays.indexOf(matchday)
+        return players.map { it.player to it.matchdays[index].points }.sortedByDescending { it.second }
+    }
 }
 
 internal const val FORM_MATCHDAYS = 5
@@ -40,7 +47,7 @@ internal fun seasonStats(season: SeasonOverview): SeasonStats {
             cumulative = points.runningFold(0) { sum, day -> sum + day.points }.drop(1),
             average = points.map { it.points.toDouble() }.averageOrZero(),
             form = points.takeLast(FORM_MATCHDAYS).map { it.points.toDouble() }.averageOrZero(),
-            matchdayWins = points.count { it.points > 0 && it.points == bestPoints[it.matchday] },
+            wins = points.filter { it.points > 0 && it.points == bestPoints[it.matchday] },
         )
     }
     return SeasonStats(matchdays, players)

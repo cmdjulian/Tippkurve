@@ -8,8 +8,10 @@ import com.fleeksoft.ksoup.nodes.Element
 internal object KicktippParser {
     private val scorePattern = Regex("""(\d+)\s*:\s*(\d+)""")
     private val quotaPattern = Regex("""(\d+)\s*-\s*(\d+)\s*-\s*(\d+)""")
+    private val formId = Regex("""^spieltippForms\[(\d+)]""")
     private val numberPattern = Regex("""\d+""")
     private val matchdayParameter = Regex("""spieltagIndex=(\d+)""")
+    private const val HIDDEN_TIP = "-:-"
     private const val RANKING_ROWS = "table#ranking > tbody > tr[data-teilnehmer-id]"
     private val seasonParameter = Regex("""tippsaisonId=(\d+)""")
     private val tagPattern = Regex("<[^>]+>")
@@ -49,10 +51,34 @@ internal object KicktippParser {
                     score(cells[3])
                 },
                 editable = editable,
+                id = homeInput?.attr("name")?.let { formId.find(it) }?.groupValues?.get(1).takeIf { editable },
             )
         }
         return OwnTips(currentMatchday(document), tips, document.selectFirst(".pagetitle")?.text()?.trim().orEmpty())
     }
+
+    /**
+     * The form for matches or bonus questions with [changes] by field name filled in.
+     * Null if Kicktipp no longer accepts one of them.
+     */
+    fun tipForm(html: String, changes: Map<String, String>): TipForm? {
+        val document = Ksoup.parse(html)
+        val form = document.selectFirst("form:has(table#tippabgabeSpiele), form:has(table#tippabgabeFragen)")
+            ?: throw KicktippException.UnexpectedPage()
+        val fields = form.select("input[name], select[name], button[name]").map { field ->
+            val name = field.attr("name")
+            val change = changes[name]
+            val isPossible = field.tagName() != "select" || field.select("option").any { it.attr("value") == change }
+            if (change != null && !isPossible) return null
+            name to (change ?: if (field.tagName() == "select") selectedValue(field) else field.attr("value"))
+        }
+        if (!fields.map { it.first }.containsAll(changes.keys)) return null
+        return TipForm(form.attr("action"), currentMatchday(document), fields)
+    }
+
+    /** Like a browser, which sends the first option if none is selected. */
+    private fun selectedValue(select: Element): String =
+        (select.selectFirst("option[selected]") ?: select.selectFirst("option"))?.attr("value").orEmpty()
 
     fun ownBonusTips(html: String): List<OwnBonusTip> {
         var deadline = ""
@@ -60,17 +86,23 @@ internal object KicktippParser {
             val cells = row.children().filter { it.tagName() == "td" }
             if (cells.size < 3) return@mapNotNull null
             deadline = cells[0].text().trim().ifEmpty { deadline }
-            val selects = cells[2].select("select")
-            val answers = if (selects.isEmpty()) {
-                texts(cells[2])
-            } else {
-                selects.mapNotNull { select ->
-                    select.selectFirst("option[selected]")
-                        ?.takeIf { it.attr("value") !in setOf("", "-1") }
-                        ?.text()?.trim()
-                }
+            // Some groups have another column for the points in between.
+            val choices = cells.last().select("select").map { select ->
+                BonusChoice(
+                    field = select.attr("name"),
+                    options = select.select("option").map { BonusOption(it.attr("value"), it.text().trim()) }
+                        .filter { it.value !in setOf("", NO_ANSWER) },
+                    selected = selectedValue(select).takeUnless { it.isEmpty() || it == NO_ANSWER },
+                )
             }
-            OwnBonusTip(deadline, cells[1].text().trim(), answers, maxOf(selects.size, 1), selects.isNotEmpty())
+            OwnBonusTip(
+                deadline = deadline,
+                question = cells[1].text().trim(),
+                answers = if (choices.isEmpty()) texts(cells.last()) else choices.mapNotNull(BonusChoice::answer),
+                slots = maxOf(choices.size, 1),
+                editable = choices.isNotEmpty(),
+                choices = choices,
+            )
         }
     }
 
@@ -100,6 +132,7 @@ internal object KicktippParser {
                         answers = answerCells.flatMap(::texts),
                         points = answerCells.sumOf { points(it) },
                         totalPoints = number(participant.selectFirst("td.gesamtpunkte")) ?: 0,
+                        correct = answerCells.filter { points(it) > 0 }.flatMap(::texts),
                     )
                 },
             )
@@ -232,7 +265,10 @@ internal object KicktippParser {
                 matchdayPoints = number(row.selectFirst("td.spieltagspunkte")) ?: 0,
                 bonusPoints = number(row.selectFirst("td.bonus")) ?: 0,
                 totalPoints = number(row.selectFirst("td.gesamtpunkte")) ?: 0,
-                tips = row.select("td.ereignis").map { RankedTip(score(it), points(it)) },
+                tips = row.select("td.ereignis").map { cell ->
+                    val tip = score(cell)
+                    RankedTip(tip, points(cell), placed = tip != null || cell.text().trim() == HIDDEN_TIP)
+                },
             )
         }
     }

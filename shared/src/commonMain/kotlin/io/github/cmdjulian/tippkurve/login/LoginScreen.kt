@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.cmdjulian.tippkurve.brandButtonColors
+import io.github.cmdjulian.tippkurve.ui.ActionIcon
+import io.github.cmdjulian.tippkurve.ui.AppIcon
 
 private enum class PageState { Loading, Ready, Failed }
 
@@ -37,7 +38,7 @@ internal fun LoginScreen(onLoggedIn: () -> Unit, onCancel: () -> Unit, modifier:
 
     Column(modifier) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterStart)) { Text("Abbrechen") }
+            ActionIcon(AppIcon.Back, "Zurück", Modifier.align(Alignment.CenterStart), onClick = onCancel)
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Anmelden", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(

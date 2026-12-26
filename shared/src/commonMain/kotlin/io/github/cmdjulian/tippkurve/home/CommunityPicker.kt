@@ -3,7 +3,6 @@ package io.github.cmdjulian.tippkurve.home
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,86 +23,88 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.cmdjulian.tippkurve.extraColors
 import io.github.cmdjulian.tippkurve.highlightOnRed
 import io.github.cmdjulian.tippkurve.kicktipp.Community
+import io.github.cmdjulian.tippkurve.ui.BackHandler
+import io.github.cmdjulian.tippkurve.ui.ChevronButton
+import io.github.cmdjulian.tippkurve.ui.ChevronDirection
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-private val carouselBreakpoint = 600.dp
-private val cardWidth = 380.dp
+private val maxCardWidth = 380.dp
+
+/** How much of the neighbours a phone shows on each side, with the gap to them. */
+private val peek = 36.dp
 private const val WHEEL_PAUSE_MILLIS = 150L
+
+/** The keys of the choice. The whole screen passes them on, so that they work wherever the focus is. */
+internal class PickerKeys {
+    var onKey: (KeyEvent) -> Boolean = { false }
+}
 
 /** [lastSlug] is the group the user comes from, which the carousel starts with. */
 @Composable
-internal fun CommunityPicker(state: HomeState, lastSlug: String?, onSelect: (Community) -> Unit) {
+internal fun CommunityPicker(state: HomeState, lastSlug: String?, keys: PickerKeys, onSelect: (Community) -> Unit) {
     if (state.communities.isEmpty()) {
         if (!state.loading) Message("In deinem Kicktipp-Profil wurde keine Tipprunde gefunden.")
         return
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= carouselBreakpoint) {
-            CommunityCarousel(state, lastSlug, onSelect)
-        } else {
-            CardGrid {
-                fullLine { Text(QUESTION, style = MaterialTheme.typography.titleMedium) }
-                items(state.communities) { community ->
-                    Panel(Modifier.clickable { onSelect(community) }) {
-                        Text(community.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        state.summaries[community.slug]?.let {
-                            Text(
-                                it.standing(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    val last = state.communities.find { it.slug == lastSlug }
+    BackHandler(enabled = last != null) { last?.let(onSelect) }
+    CommunityCarousel(state, lastSlug, keys, onSelect)
 }
 
 @Composable
-private fun CommunityCarousel(state: HomeState, lastSlug: String?, onSelect: (Community) -> Unit) {
+private fun CommunityCarousel(state: HomeState, lastSlug: String?, keys: PickerKeys, onSelect: (Community) -> Unit) {
     val communities = state.communities
     val pager = rememberPagerState(
         // Without a last group the middle one, so that there are cards on both sides.
         initialPage = communities.indexOfFirst { it.slug == lastSlug }.takeIf { it >= 0 } ?: ((communities.size - 1) / 2),
     ) { communities.size }
     val scope = rememberCoroutineScope()
-    val focus = remember { FocusRequester() }
 
     fun scrollTo(page: Int) {
         if (page in communities.indices) scope.launch { pager.animateScrollToPage(page, animationSpec = spring(stiffness = 300f)) }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val select by rememberUpdatedState(onSelect)
+    DisposableEffect(keys, communities) {
+        keys.onKey = { event ->
+            var isUsed = true
+            when (event.key) {
+                Key.DirectionLeft -> scrollTo(pager.targetPage - 1)
+                Key.DirectionRight -> scrollTo(pager.targetPage + 1)
+                // Back to where the user came from.
+                Key.Escape -> communities.find { it.slug == lastSlug }?.let(select)
+                Key.Enter, Key.NumPadEnter -> select(communities[pager.targetPage])
+                else -> isUsed = false
+            }
+            isUsed
+        }
+        onDispose { keys.onKey = { false } }
+    }
     LaunchedEffect(pager) {
         // Unlike a swipe, a mouse wheel or trackpad leaves the cards wherever it stops.
         snapshotFlow { pager.isScrollInProgress to pager.currentPageOffsetFraction }.collectLatest { (scrolling, offset) ->
@@ -114,32 +115,22 @@ private fun CommunityCarousel(state: HomeState, lastSlug: String?, onSelect: (Co
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
-                    Key.DirectionLeft -> scrollTo(pager.targetPage - 1)
-                    Key.DirectionRight -> scrollTo(pager.targetPage + 1)
-                    Key.Enter, Key.NumPadEnter -> onSelect(communities[pager.targetPage])
-                    else -> return@onKeyEvent false
-                }
-                true
-            }
-            .focusRequester(focus)
-            .focusable(),
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val cardHeight = (maxHeight - 170.dp).coerceIn(250.dp, 400.dp)
+        val cardWidth = minOf(maxCardWidth, maxWidth - peek * 2)
         val edge = (maxWidth - cardWidth) / 2
-        // One side would always be empty with two cards, so they are centered as a pair.
-        val pairShift = if (communities.size == 2) minOf(cardWidth / 2, edge - cardSpacing) else 0.dp
+        // One side would always be empty with two cards, so they are centered as a pair if both fit.
+        val pairShift = if (communities.size == 2 && maxWidth >= cardWidth * 2) minOf(cardWidth / 2, edge - cardSpacing) else 0.dp
         Column(
             Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(QUESTION, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+            Text(
+                "Welche Tipprunde?",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+            )
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxWidth().height(cardHeight),
@@ -152,51 +143,64 @@ private fun CommunityCarousel(state: HomeState, lastSlug: String?, onSelect: (Co
                 CommunityCard(
                     community = community,
                     summary = state.summaries[community.slug],
+                    fade = { 0.4f * abs(pager.offsetOf(page)) },
                     modifier = Modifier.carouselCard(pager, page, pairShift),
                     onClick = { if (page == pager.currentPage) onSelect(community) else scrollTo(page) },
                 )
             }
             if (communities.size > 1) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton(onClick = { scrollTo(pager.targetPage - 1) }, enabled = pager.targetPage > 0) {
-                        Text("‹ Zurück")
-                    }
+                    ChevronButton(
+                        ChevronDirection.Left,
+                        "Vorige Runde",
+                        onClick = { scrollTo(pager.targetPage - 1) }.takeIf { pager.targetPage > 0 },
+                    )
                     communities.indices.forEach { index ->
                         val color = with(MaterialTheme.colorScheme) { if (index == pager.targetPage) primary else onSurfaceVariant.copy(alpha = 0.4f) }
                         Box(Modifier.size(10.dp).clip(CircleShape).background(color).clickable { scrollTo(index) })
                     }
-                    TextButton(
-                        onClick = { scrollTo(pager.targetPage + 1) },
-                        enabled = pager.targetPage < communities.lastIndex,
-                    ) { Text("Weiter ›") }
+                    ChevronButton(
+                        ChevronDirection.Right,
+                        "Nächste Runde",
+                        onClick = { scrollTo(pager.targetPage + 1) }.takeIf { pager.targetPage < communities.lastIndex },
+                    )
                 }
             }
         }
     }
 }
 
-/** The card in the middle stands in front, its neighbours turn away and fade out. */
+private fun PagerState.offsetOf(page: Int): Float = (page - currentPage - currentPageOffsetFraction).coerceIn(-2f, 2f)
+
+/** The card in the middle is the largest, all of them lie flat next to each other. */
 private fun Modifier.carouselCard(pager: PagerState, page: Int, pairShift: Dp): Modifier = graphicsLayer {
-    val offset = (page - pager.currentPage - pager.currentPageOffsetFraction).coerceIn(-2f, 2f)
-    val distance = abs(offset)
-    val scale = 1f - 0.13f * distance
+    val offset = pager.offsetOf(page)
+    val scale = 1f - 0.07f * abs(offset)
     scaleX = scale
     scaleY = scale
-    alpha = 1f - 0.4f * distance
-    rotationY = -16f * offset
     translationX = pairShift.toPx() * (2 * (pager.currentPage + pager.currentPageOffsetFraction) - 1)
-    cameraDistance = 14f
 }
 
 @Composable
-private fun CommunityCard(community: Community, summary: CommunitySummary?, modifier: Modifier, onClick: () -> Unit) {
+private fun CommunityCard(
+    community: Community,
+    summary: CommunitySummary?,
+    fade: () -> Float,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val muted = colors.onPrimaryContainer.copy(alpha = 0.8f)
     Column(
         modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(colors.primaryContainer, MaterialTheme.extraColors.redCardEnd)))
+            .clip(RoundedCornerShape(18.dp))
+            // Instead of making the card transparent, which would let the football shine through.
+            .drawWithContent {
+                drawContent()
+                drawRect(colors.background, alpha = fade())
+            }
+            .background(colors.primaryContainer)
             // Focus would scroll the card to the middle on press, so that the click then opens it.
             .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
@@ -242,8 +246,3 @@ private fun CommunityCard(community: Community, summary: CommunitySummary?, modi
         }
     }
 }
-
-private fun CommunitySummary.standing(): String =
-    me?.let { "Platz ${it.position} von $players · ${it.totalPoints} Punkte" } ?: "$players Mitspieler"
-
-private const val QUESTION = "Welche Tipprunde möchtest du sehen?"

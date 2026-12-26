@@ -72,6 +72,29 @@ class RaceTest {
     }
 
     @Test
+    fun theSeasonEndsWithThePointsOfTheRanking() {
+        val timed = match("A", "B", Score(1, 0))
+        val untimed = match("C", "D", Score(1, 0))
+        fun day(match: MatchResult, vararg goals: Goal) = raceMatchday(
+            overview(listOf(match), listOf(RankedTip(Score(1, 0), 4)), listOf(RankedTip(Score(0, 0), 0))),
+            listOf(rule),
+        ) { league(match, *goals).takeIf { goals.isNotEmpty() } }
+        val days = listOf(day(timed, Goal(93, Score(1, 0))), day(untimed))
+
+        val withoutBonus = assertNotNull(seasonRace(days, mapOf("Anna" to 8, "Ben" to 0)))
+        assertNull(withoutBonus.bonusStep)
+        // A goal in stoppage time counts from the final whistle on, which is not at the very end of the axis.
+        assertEquals(listOf(4, 4), withoutBonus.stepAt(90f).points)
+        assertEquals(listOf(8, 0), withoutBonus.stepAt(withoutBonus.end).points)
+        assertTrue(withoutBonus.end < withoutBonus.axisEnd)
+
+        val withBonus = assertNotNull(seasonRace(days, mapOf("Anna" to 8, "Ben" to 12)))
+        assertEquals(listOf(8, 0), withBonus.stepAt(withBonus.end).points)
+        assertEquals(listOf(8, 12), withBonus.stepAt(withBonus.axisEnd).points)
+        assertEquals(listOf(8, 12), withBonus.finalPoints)
+    }
+
+    @Test
     fun keepsTheOrderOfKickoffs() {
         val friday = match("A", "B", Score(1, 0), "18.12.26 20:30")
         val saturday = match("C", "D", Score(0, 0))

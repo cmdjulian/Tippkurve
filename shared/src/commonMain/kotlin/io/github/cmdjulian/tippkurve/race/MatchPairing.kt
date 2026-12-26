@@ -12,13 +12,19 @@ internal fun parseKickoff(text: String): Instant? {
     return Instant.parseOrNull("20$year-$month-${day}T$hour:$minute:00Z")
 }
 
+/** The year in which the season began. */
+internal fun seasonOf(date: Instant): Int {
+    val (year, month) = date.toString().split('-').let { it[0].toInt() to it[1].toInt() }
+    return if (month >= 7) year else year - 1
+}
+
 /**
  * The leagues that may contain a match on this date, most likely first. OpenLigaDB has no fixed names,
  * so some competitions are listed under several shortcuts.
  */
 internal fun leaguesFor(kickoff: Instant): List<League> {
     val (year, month) = kickoff.toString().split('-').let { it[0].toInt() to it[1].toInt() }
-    val season = if (month >= 7) year else year - 1
+    val season = seasonOf(kickoff)
     val short = (year % 100).toString().padStart(2, '0')
     val tournaments = if (month in 6..7) listOf("wm$short", "wm$year", "em", "em$year").map { League(it, year) } else emptyList()
     return tournaments + listOf(
@@ -37,6 +43,14 @@ internal fun findMatch(match: MatchResult, candidates: List<LeagueMatch>): Leagu
         ?.first
 }
 
+/** For a match that was moved to another day: the same two teams at the same ground. */
+internal fun findPairing(match: MatchResult, candidates: List<LeagueMatch>): LeagueMatch? = candidates
+    .map { it to minOf(similarity(match.home, it.home), similarity(match.away, it.away)) }
+    .filter { (_, similarity) -> similarity >= MIN_TEAM_SIMILARITY }
+    .maxByOrNull { (_, similarity) -> similarity }
+    ?.first
+
+private const val MIN_TEAM_SIMILARITY = 0.6
 private const val MIN_SIMILARITY = 0.9
 private val umlauts = mapOf('ä' to "ae", 'ö' to "oe", 'ü' to "ue", 'ß' to "ss", 'é' to "e", 'è' to "e", 'ç' to "c", 'ø' to "o", 'á' to "a", 'ã' to "a", 'í' to "i", 'ó' to "o")
 

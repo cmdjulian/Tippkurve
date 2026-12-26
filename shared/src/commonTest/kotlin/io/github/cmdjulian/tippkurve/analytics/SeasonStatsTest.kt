@@ -29,6 +29,15 @@ class SeasonStatsTest {
     }
 
     @Test
+    fun listsTheMatchdaysBehindTheNumbers() {
+        val stats = seasonStats(
+            SeasonOverview(listOf(player("a", 1 to 10, 2 to 20, 3 to 6), player("b", 1 to 10, 3 to 8)), null),
+        )
+        assertEquals(listOf(MatchdayPoints(1, 10), MatchdayPoints(2, 20)), stats.players.first().wins)
+        assertEquals(listOf("b" to 8, "a" to 6), stats.pointsOn(3).map { (player, points) -> player.name to points })
+    }
+
+    @Test
     fun formOnlyLooksAtRecentMatchdays() {
         val stats = seasonStats(
             SeasonOverview(listOf(player("a", 1 to 60, 2 to 1, 3 to 2, 4 to 3, 5 to 4, 6 to 5)), null),

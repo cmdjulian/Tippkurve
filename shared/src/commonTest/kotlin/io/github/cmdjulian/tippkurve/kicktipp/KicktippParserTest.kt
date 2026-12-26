@@ -30,6 +30,16 @@ class KicktippParserTest {
     }
 
     @Test
+    fun knowsWhoHasPlacedAHiddenTip() {
+        val html = """<input type="hidden" name="spieltagIndex" value="15"><table id="ranking"><tbody>
+            <tr data-teilnehmer-id="1"><td class="mg_class"><div class="mg_name">Anna</div></td>
+            <td class="nw t ereignis ereignis0">-:-</td><td class="nw ereignis ereignis1"></td></tr></tbody></table>"""
+        val tips = KicktippParser.overview(html).ranking.single().tips
+        assertEquals(listOf(null, null), tips.map(RankedTip::tip))
+        assertEquals(listOf(true, false), tips.map(RankedTip::placed))
+    }
+
+    @Test
     fun readsPlacedOpenAndMissedTips() {
         val own = KicktippParser.ownTips(OWN_TIPS)!!
 
@@ -79,7 +89,7 @@ class KicktippParserTest {
                     editable = false,
                 ),
             ),
-            KicktippParser.ownBonusTips(html),
+            KicktippParser.ownBonusTips(html).map { it.copy(choices = emptyList()) },
         )
         assertEquals(
             listOf(false, true, false, false, false),
@@ -99,7 +109,7 @@ class KicktippParserTest {
             <tbody><tr data-teilnehmer-id="1"><td class="position">1.</td><td><div class="mg_name">Anna</div></td><td class="ereignis">KOE<sub class="p">4</sub></td><td class="ereignis">HSV<sub class="p">4</sub></td><td class="ereignis">FCB</td><td class="gesamtpunkte">90</td></tr></tbody></table>"""
         assertEquals(
             listOf(
-                BonusQuestion("11", "28.08.26 20:30", "Absteiger?", listOf("1. FC Köln"), "4 Punkte", listOf(BonusAnswer("1", "Anna", listOf("KOE", "HSV"), 8, 90))),
+                BonusQuestion("11", "28.08.26 20:30", "Absteiger?", listOf("1. FC Köln"), "4 Punkte", listOf(BonusAnswer("1", "Anna", listOf("KOE", "HSV"), 8, 90, correct = listOf("KOE", "HSV")))),
                 BonusQuestion("12", "28.08.26 20:30", "Meister?", emptyList(), "6 Punkte", listOf(BonusAnswer("1", "Anna", listOf("FCB"), 0, 90))),
             ),
             KicktippParser.bonusQuestions(html),

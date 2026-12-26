@@ -12,22 +12,49 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import io.github.cmdjulian.tippkurve.extraColors
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Marks a label that [Hint] explains. */
 internal const val HINT_MARK = " ⓘ"
 
-/** Explains [content] when the mouse rests on it, and on a tap for touch screens. */
+private const val HOVER_MILLIS = 500L
+private const val TAP_MILLIS = 6000L
+
+/**
+ * Explains [content] while the mouse rests on it, and for some seconds after a tap or Enter, unless [onClick] is what
+ * these do. With [isButton], [content] handles clicks itself.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Hint(text: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    // Stays until the mouse leaves or the user taps elsewhere, so there is enough time to read.
+internal fun Hint(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    isButton: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val state = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
+    var visit by remember { mutableStateOf<Job?>(null) }
+
+    // Suspends for as long as the tooltip is visible, and hides it when cancelled.
+    fun show(block: suspend () -> Unit) {
+        visit?.cancel()
+        visit = scope.launch { block() }
+    }
     // TooltipBox wraps its content once more, so a weight or a width would get lost on it.
     Box(modifier, propagateMinConstraints = true) {
         TooltipBox(
@@ -38,10 +65,41 @@ internal fun Hint(text: String, modifier: Modifier = Modifier, content: @Composa
                 }
             },
             state = state,
+            // The one of Material keeps a persistent tooltip open after the mouse has left, and shows it on every Tab.
+            enableUserInput = false,
         ) {
             val interactions = remember { MutableInteractionSource() }
+            val clicks = Modifier.clickable(
+                interactions,
+                indication = null,
+                onClickLabel = if (onClick == null) "Erklärung" else "Details",
+            ) {
+                if (onClick == null) {
+                    show { withTimeoutOrNull(TAP_MILLIS) { state.show() } }
+                } else {
+                    visit?.cancel()
+                    onClick()
+                }
+            }
             Box(
-                Modifier.clickable(interactions, indication = null, onClickLabel = "Erklärung") { scope.launch { state.show() } },
+                Modifier
+                    .pointerInput(state) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.changes.first().type != PointerType.Mouse) continue
+                                when (event.type) {
+                                    PointerEventType.Enter -> show {
+                                        delay(HOVER_MILLIS)
+                                        state.show()
+                                    }
+
+                                    PointerEventType.Exit, PointerEventType.Press -> visit?.cancel()
+                                }
+                            }
+                        }
+                    }
+                    .then(if (isButton) Modifier else clicks),
                 propagateMinConstraints = true,
             ) { content() }
         }

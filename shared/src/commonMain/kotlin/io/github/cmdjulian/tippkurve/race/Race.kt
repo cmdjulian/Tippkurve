@@ -31,14 +31,22 @@ internal data class Race(
     val untimed: List<String> = emptyList(),
     /** Only for a whole season. */
     val leads: SeasonLeads? = null,
+    /** The end of the season's curve with the bonus points, which have no minute. */
+    val bonusStep: RaceStep? = null,
 ) {
     val end: Float get() = steps.last().x
+
+    /** The axis is a bit longer, because nobody could point at the final whistle on its very last pixel. */
+    val axisEnd: Float get() = (bonusStep?.x ?: end) + end * TAIL + 1
+
+    /** What counts in the end, just like in the ranking. */
+    val finalPoints: List<Int> get() = (bonusStep ?: steps.last()).points
 
     /** Leaves out the time before anything happened. Over a season, the first half is mostly about tips on a 0:0. */
     val decisiveSteps: List<RaceStep>
         get() = if (leads != null) steps.filter { it.x >= HALF_TIME } else steps.drop(1).ifEmpty { steps }
 
-    fun stepAt(x: Float): RaceStep = steps.lastOrNull { it.x <= x } ?: steps.first()
+    fun stepAt(x: Float): RaceStep = bonusStep?.takeIf { it.x <= x } ?: steps.lastOrNull { it.x <= x } ?: steps.first()
 }
 
 /** On how many of [matchdays] each player was alone in front at some minute after the first goal. */
@@ -64,6 +72,8 @@ internal class ScoredMatch(
 internal class RaceMatchday(val number: Int, val players: List<RacePlayer>, val matches: List<ScoredMatch>)
 
 private const val HALF_TIME = 45f
+private const val TAIL = 0.03f
+private const val BONUS_DISTANCE = 4f
 private val kickoffScore = Score(0, 0)
 private const val REGULAR_MINUTES = 90
 private const val SHOOTOUT_MINUTE = 121
@@ -188,10 +198,16 @@ private fun clock(epochMinutes: Long): String {
     return "$weekday ${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
 }
 
-/** The whole season, as if every match had ended in the same minute. */
-internal fun seasonRace(days: List<RaceMatchday>): Race? {
-    val played = days.filter { day -> day.matches.any { it.phases != null } }
-    if (played.isEmpty()) return null
+/**
+ * The whole season, as if every match had ended in the same minute.
+ *
+ * @param totals everybody's points in the ranking, with bonus
+ */
+internal fun seasonRace(days: List<RaceMatchday>, totals: Map<String, Int> = emptyMap()): Race? {
+    // A matchday without any goal times still counts with its final points.
+    val played = days.filter { it.matches.isNotEmpty() }
+    val timed = played.mapNotNull(::minuteRace)
+    if (timed.isEmpty()) return null
     val players = played.flatMap(RaceMatchday::players).distinctBy(RacePlayer::id)
 
     fun step(x: Float, label: String, pointsOf: (ScoredMatch) -> List<Int>): RaceStep {
@@ -209,16 +225,25 @@ internal fun seasonRace(days: List<RaceMatchday>): Race? {
         return RaceStep(x, label, emptyList(), points.toList(), wins.toList())
     }
     val steps = (0..REGULAR_MINUTES).map { minute -> step(minute.toFloat(), "$minute. Minute") { it.pointsAt(minute) } } +
-        step(REGULAR_MINUTES + 4f, "Abpfiff") { it.finalPoints }
+        step(REGULAR_MINUTES + 1f, "Abpfiff") { it.finalPoints }
     val led = IntArray(players.size)
-    played.mapNotNull(::minuteRace).forEach { race ->
+    timed.forEach { race ->
         race.steps.drop(1).mapNotNull { step ->
             val best = step.points.max()
             race.players[step.points.indexOf(best)].id.takeIf { step.points.count { it == best } == 1 }
         }.distinct().forEach { id -> led[players.indexOfFirst { it.id == id }]++ }
     }
-    val leads = SeasonLeads(played.size, led.toList())
-    return Race(players, steps, minuteTicks, untimed = played.flatMap { it.untimed() }, leads = leads)
+    val last = steps.last()
+    val withBonus = players.mapIndexed { index, player -> totals[player.id] ?: last.points[index] }
+    val bonusStep = RaceStep(last.x + BONUS_DISTANCE, "Mit Bonus", emptyList(), withBonus, last.wins).takeIf { withBonus != last.points }
+    return Race(
+        players = players,
+        steps = steps,
+        ticks = minuteTicks,
+        untimed = played.flatMap { it.untimed() },
+        leads = SeasonLeads(timed.size, led.toList()),
+        bonusStep = bonusStep,
+    )
 }
 
 internal data class RaceInsights(

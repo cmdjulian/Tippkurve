@@ -1,5 +1,8 @@
 package io.github.cmdjulian.tippkurve.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,65 +10,67 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
-import io.github.cmdjulian.tippkurve.brandButtonColors
-import io.github.cmdjulian.tippkurve.extraColors
-import io.github.cmdjulian.tippkurve.kicktipp.MatchdayOverview
-import io.github.cmdjulian.tippkurve.kicktipp.Season
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
+import io.github.cmdjulian.tippkurve.save.OpenSaves
+import io.github.cmdjulian.tippkurve.ui.ActionIcon
+import io.github.cmdjulian.tippkurve.ui.AppIcon
+import io.github.cmdjulian.tippkurve.ui.BackHandler
+import io.github.cmdjulian.tippkurve.ui.KeyboardScroll
+import io.github.cmdjulian.tippkurve.ui.LocalKeyboardScroll
 import io.github.cmdjulian.tippkurve.ui.ThemeButton
+import io.github.cmdjulian.tippkurve.ui.digitIndex
+import io.github.cmdjulian.tippkurve.ui.isShortcut
+import io.github.cmdjulian.tippkurve.ui.keyNavigation
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
-
-private enum class HomeTab(val title: String) {
-    Tips("Tipps"),
-    Bonus("Bonus"),
-    Ranking("Tabelle"),
-    Analytics("Analytics"),
-    Open("Offen"),
-}
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,14 +78,35 @@ internal fun HomeScreen(
     sessionKey: String,
     onLogout: () -> Unit,
     onSessionExpired: () -> Unit,
+    sidebarVisible: Boolean,
+    onShowSidebar: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** The room that the system or the keyboard takes at the bottom. */
+    bottomInset: Dp = 0.dp,
+    layout: NavLayout = deviceNavLayout(),
     viewModel: HomeViewModel = viewModel(key = sessionKey) { HomeViewModel(WebKicktippRepository(), Settings()) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Tips) }
-    // Nothing can be open in a finished season.
-    val tabs = HomeTab.entries.filter { it != HomeTab.Open || state.season == null }
-    val tab = if (selectedTab in tabs) selectedTab else HomeTab.Tips
+    val tabs = HomeTab.entries
+    val tab = selectedTab
+    // Where the user came from, for the way back.
+    var history by rememberSaveable { mutableStateOf(emptyList<HomeTab>()) }
+    // A link from another page, unlike the menu, shows an arrow back to it.
+    var cameByLink by rememberSaveable { mutableStateOf(false) }
+
+    fun open(target: HomeTab, byLink: Boolean = false) {
+        if (target == selectedTab) return
+        history = (history + selectedTab).takeLast(MAX_HISTORY)
+        selectedTab = target
+        cameByLink = byLink
+    }
+
+    fun goBack() {
+        selectedTab = history.lastOrNull() ?: return
+        history = history.dropLast(1)
+        cameByLink = false
+    }
 
     var lastSlug by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(state.community) { state.community?.let { lastSlug = it.slug } }
@@ -98,43 +124,215 @@ internal fun HomeScreen(
         }
     }
 
-    val openCounts = mapOf(HomeTab.Open to state.openTips, HomeTab.Bonus to state.openBonusTips)
+    val now by produceState(germanTime(Clock.System.now())) {
+        while (true) {
+            delay(1.minutes)
+            value = germanTime(Clock.System.now())
+        }
+    }
+    val dueTips = remember(state.upcoming) { state.missingTips }?.takeIf { it.isDue(now) }
+    val counts = mapOf(HomeTab.Tips to (dueTips?.tips?.size ?: 0), HomeTab.Bonus to (state.openBonusTips ?: 0))
+    val scope = rememberCoroutineScope()
+    val logout: () -> Unit = {
+        scope.launch {
+            OpenSaves.finish() // Afterwards there is no session to save with.
+            onLogout()
+        }
+    }
+    // On a phone the app may be stopped at any time while it is in the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveNow() }
+
+    val scroll = remember { KeyboardScroll() }
+    val menuFocus = remember { FocusRequester() }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val pickerKeys = remember { PickerKeys() }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var keymapOpen by remember { mutableStateOf(false) }
+    if (keymapOpen) KeymapDialog { keymapOpen = false }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var choosingName by rememberSaveable { mutableStateOf(false) }
+    var nameDeclined by rememberSaveable(state.community?.slug) { mutableStateOf(false) }
+    if (settingsOpen) {
+        SettingsDialog(
+            state = state,
+            onChangeName = {
+                settingsOpen = false
+                choosingName = true
+            },
+            onLogout = {
+                settingsOpen = false
+                logout()
+            },
+            onDismiss = { settingsOpen = false },
+        )
+    }
+    state.overview?.takeIf { choosingName || (state.isNameUnknown && !nameDeclined) }?.let { overview ->
+        NameDialog(
+            ranking = overview.ranking,
+            onSelect = {
+                choosingName = false
+                viewModel.selectParticipant(it)
+            },
+            onDismiss = {
+                choosingName = false
+                nameDeclined = true
+            },
+        )
+    }
     BoxWithConstraints(modifier) {
-        val sidebar = maxWidth >= sidebarBreakpoint && state.community != null
-        val sidePane = maxWidth >= sidePaneBreakpoint
-        Row(Modifier.fillMaxSize()) {
-            if (sidebar) {
-                Sidebar(
-                    state = state,
-                    tabs = tabs,
-                    selected = tab,
-                    openCounts = openCounts,
-                    onSelectTab = { selectedTab = it },
-                    onSelectSeason = viewModel::selectSeason,
-                    onRefresh = viewModel::refresh,
-                    onChangeCommunity = { viewModel.selectCommunity(null) },
-                    onLogout = onLogout,
-                )
+        val isOpen = state.community != null
+        val showSidebar = isOpen && sidebarVisible && layout == NavLayout.Sidebar
+        val pageWidth = if (showSidebar) maxWidth - sideMenuWidth else maxWidth
+        val wide = pageWidth >= oneLineBreakpoint
+        val sidePane = pageWidth >= sidePaneBreakpoint
+        val showMenu = isOpen && menuOpen && layout == NavLayout.OverlayMenu
+        BackHandler(enabled = isOpen && history.isNotEmpty()) { goBack() }
+        BackHandler(enabled = showMenu) { menuOpen = false }
+        var menuHasFocus by remember { mutableStateOf(false) }
+
+        fun onKey(event: KeyEvent): Boolean {
+            if (!isOpen && pickerKeys.onKey(event)) return true
+            val overview = state.overview?.takeIf { tab == HomeTab.Tips || tab == HomeTab.Ranking }
+            val chosenTab = event.digitIndex?.let(tabs::getOrNull)
+            when {
+                event.key == Key.Escape && showMenu -> menuOpen = false
+
+                event.key == Key.Escape && history.isNotEmpty() -> goBack()
+
+                event.key == Key.F5 || (event.isShortcut && event.key == Key.R) -> viewModel.refresh()
+
+                event.isShortcut && event.key == Key.S -> viewModel.saveNow()
+
+                event.isShortcut && event.key == Key.B && isOpen -> when (layout) {
+                    NavLayout.Sidebar -> onShowSidebar(!sidebarVisible)
+                    NavLayout.OverlayMenu -> menuOpen = !menuOpen
+                    NavLayout.Tabs -> settingsOpen = true
+                }
+
+                event.key == Key.F1 || (event.isShortcut && event.key == Key.K) -> {
+                    menuOpen = false
+                    keymapOpen = true
+                }
+
+                event.isShortcut && event.key == Key.Comma && isOpen -> {
+                    menuOpen = false
+                    settingsOpen = true
+                }
+
+                event.isShortcut && event.key == Key.G && overview != null -> {
+                    menuOpen = false
+                    pickerOpen = true
+                }
+
+                event.isShortcut && chosenTab != null && isOpen -> {
+                    open(chosenTab)
+                    menuOpen = false
+                }
+
+                event.isShortcut && overview != null && event.key == Key.DirectionLeft ->
+                    if (overview.matchday > 1) viewModel.selectMatchday(overview.matchday - 1)
+
+                event.isShortcut && overview != null && event.key == Key.DirectionRight ->
+                    if (overview.matchday < overview.lastMatchday) viewModel.selectMatchday(overview.matchday + 1)
+
+                showMenu && !menuHasFocus && (event.key == Key.DirectionDown || event.key == Key.DirectionUp || event.key == Key.Tab) ->
+                    menuFocus.requestFocus()
+
+                else -> return false
             }
-            Column(Modifier.weight(1f)) {
-                if (!sidebar) {
-                    Header(state, onChangeCommunity = { viewModel.selectCommunity(null) }, onLogout = onLogout)
-                    if (state.community != null) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { SeasonPicker(state, viewModel::selectSeason) }
-                            ThemeButton(Modifier.padding(end = 8.dp))
-                        }
-                        Tabs(tabs, tab, openCounts, onSelect = { selectedTab = it })
+            return true
+        }
+
+        CompositionLocalProvider(LocalKeyboardScroll provides scroll) {
+            Box(Modifier.fillMaxSize().keyNavigation(scroll, onKey = { onKey(it) })) {
+                fun closing(action: () -> Unit) = {
+                    menuOpen = false
+                    action()
+                }
+                val actions = MenuActions(
+                    onSelectSeason = { closing { if (it != state.season) viewModel.selectSeason(it) }() },
+                    onChangeCommunity = closing { viewModel.selectCommunity(null) },
+                    onOpenSettings = closing { settingsOpen = true },
+                    onOpenKeymap = closing { keymapOpen = true },
+                    onClose = { if (layout == NavLayout.Sidebar) onShowSidebar(false) else menuOpen = false },
+                )
+                val switcher: @Composable () -> Unit = {
+                    state.overview?.takeIf { state.error == null && (tab == HomeTab.Tips || tab == HomeTab.Ranking) }?.let {
+                        MatchdaySwitcher(it, state.nextMatchday, pickerOpen, { open -> pickerOpen = open }, viewModel::selectMatchday)
                     }
                 }
-                PullToRefreshBox(
-                    isRefreshing = state.refreshing,
-                    onRefresh = viewModel::refresh,
-                    enabled = pullEnabled,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                ) {
-                    HomeContent(state, tab, sidePane, lastSlug, viewModel)
-                    if (state.loading && !state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                // Above the keyboard they would only take room from the tips.
+                val isTyping = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val hasBottomTabs = isOpen && layout == NavLayout.Tabs && !isTyping
+                Row(Modifier.fillMaxSize()) {
+                    AnimatedVisibility(showSidebar, enter = expandHorizontally(), exit = shrinkHorizontally()) {
+                        MenuContent(state, tab, counts, menuFocus, { onShowSidebar(false) }, actions, bottomInset) { open(it) }
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().padding(bottom = if (hasBottomTabs) 0.dp else bottomInset),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        when {
+                            !isOpen -> PickerHeader(logout)
+
+                            layout == NavLayout.Tabs -> TabsBar(
+                                state = state,
+                                wide = wide,
+                                onSelectSeason = viewModel::selectSeason,
+                                onChangeCommunity = { viewModel.selectCommunity(null) },
+                                onOpenSettings = { settingsOpen = true },
+                                onOpenRanking = { open(HomeTab.Ranking, byLink = true) },
+                                center = switcher.takeIf { wide },
+                            )
+
+                            else -> MenuBar(
+                                state = state,
+                                tab = tab,
+                                count = counts.values.sum(),
+                                wide = wide,
+                                menuButton = if (showSidebar) {
+                                    null
+                                } else {
+                                    {
+                                        val isSidebar = layout == NavLayout.Sidebar
+                                        MenuButton(isSidebar) { if (isSidebar) onShowSidebar(true) else menuOpen = true }
+                                    }
+                                },
+                                onBack = { goBack() }.takeIf { cameByLink },
+                                onOpenRanking = { open(HomeTab.Ranking, byLink = true) },
+                                center = switcher.takeIf { wide },
+                            )
+                        }
+                        if (isOpen && !wide) switcher()
+                        state.season?.takeIf { layout == NavLayout.Tabs }?.let { ArchiveNotice(it) { viewModel.selectSeason(null) } }
+                        PullToRefreshBox(
+                            isRefreshing = state.refreshing,
+                            onRefresh = viewModel::refresh,
+                            enabled = pullEnabled,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                        ) {
+                            HomeContent(
+                                state = state,
+                                tab = tab,
+                                dueTips = dueTips,
+                                sidePane = sidePane,
+                                lastSlug = lastSlug,
+                                pickerKeys = pickerKeys,
+                                viewModel = viewModel,
+                                onOpenMatchday = {
+                                    open(HomeTab.Tips, byLink = true)
+                                    viewModel.selectMatchday(it)
+                                },
+                            )
+                            SlowLoadingBar(state.loading && !state.refreshing)
+                        }
+                        if (hasBottomTabs) BottomTabs(tab, counts, bottomInset) { open(it) }
+                    }
+                }
+                SideMenu(showMenu, onClose = { menuOpen = false }) {
+                    Box(Modifier.onFocusChanged { menuHasFocus = it.hasFocus }) {
+                        MenuContent(state, tab, counts, menuFocus, onHide = null, actions, bottomInset) { closing { open(it) }() }
+                    }
                 }
             }
         }
@@ -145,221 +343,92 @@ internal fun HomeScreen(
 private fun HomeContent(
     state: HomeState,
     tab: HomeTab,
+    dueTips: MissingTips?,
     sidePane: Boolean,
     lastSlug: String?,
+    pickerKeys: PickerKeys,
     viewModel: HomeViewModel,
+    onOpenMatchday: (Int) -> Unit,
 ) {
     val overview = state.overview
     when {
         state.error != null -> Message(state.error, action = "Erneut versuchen", viewModel::refresh)
 
-        state.community == null -> CommunityPicker(state, lastSlug, viewModel::selectCommunity)
+        state.community == null -> CommunityPicker(state, lastSlug, pickerKeys, viewModel::selectCommunity)
 
-        tab == HomeTab.Open -> OpenTipsTab(state)
+        tab == HomeTab.Bonus -> BonusTab(state, viewModel)
 
-        tab == HomeTab.Bonus -> BonusTab(state)
+        tab == HomeTab.Analytics -> AnalyticsTab(state, viewModel::overviewOf, onOpenMatchday)
 
-        tab == HomeTab.Analytics -> AnalyticsTab(state)
+        overview != null -> MatchdayPager(state, viewModel::selectMatchday) { MatchdayContent(it, tab, dueTips, sidePane, viewModel) }
+    }
+}
 
-        overview != null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            MatchdaySwitcher(overview, viewModel::selectMatchday)
-            if (tab == HomeTab.Tips) {
-                Row {
-                    Box(Modifier.weight(1f)) { TipsTab(state, overview, viewModel.raceLoader) }
-                    if (sidePane) {
-                        RankingTab(
-                            overview = overview,
-                            participantId = state.me?.participantId,
-                            modifier = Modifier.width(340.dp),
-                            // The tips next to it already end with the same distance.
-                            contentPadding = PaddingValues(top = cardSpacing, end = cardSpacing, bottom = cardSpacing),
-                            onSelectMe = viewModel::selectParticipant,
-                        )
-                    }
-                }
-            } else {
-                // Longer lines would only move the names away from their points.
+/** The tips or the ranking of the matchday that is open in [state]. */
+@Composable
+private fun MatchdayContent(state: HomeState, tab: HomeTab, dueTips: MissingTips?, sidePane: Boolean, viewModel: HomeViewModel) {
+    val overview = state.overview ?: return
+    if (tab == HomeTab.Tips) {
+        Row {
+            Box(Modifier.weight(1f)) { TipsTab(state, overview, dueTips, viewModel) }
+            if (sidePane) {
                 RankingTab(
                     overview = overview,
                     participantId = state.me?.participantId,
-                    modifier = Modifier.widthIn(max = 760.dp),
+                    placedTips = state.placedTips,
+                    modifier = Modifier.width(340.dp),
+                    // The tips next to it already end with the same distance.
+                    contentPadding = PaddingValues(top = cardSpacing, end = cardSpacing, bottom = cardSpacing),
+                    // The keyboard scrolls the tips.
+                    state = rememberLazyListState(),
                     onSelectMe = viewModel::selectParticipant,
                 )
             }
         }
-    }
-}
-
-/** Header, seasons and tabs in one column, for windows that are wider than high. */
-@Composable
-private fun Sidebar(
-    state: HomeState,
-    tabs: List<HomeTab>,
-    selected: HomeTab,
-    openCounts: Map<HomeTab, Int?>,
-    onSelectTab: (HomeTab) -> Unit,
-    onSelectSeason: (Season?) -> Unit,
-    onRefresh: () -> Unit,
-    onChangeCommunity: () -> Unit,
-    onLogout: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.width(230.dp).fillMaxHeight().padding(start = cardSpacing, top = cardSpacing, bottom = cardSpacing)) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                Text(
-                    state.community?.name.orEmpty(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                state.me?.let {
-                    Text(it.name, Modifier.padding(top = 4.dp), color = colors.primary, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Platz ${it.position} · ${it.totalPoints} Punkte",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            SeasonPicker(state, onSelectSeason, Modifier)
-            tabs.forEach { tab ->
-                val isSelected = tab == selected
-                val open = openCounts[tab] ?: 0
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) colors.primaryContainer else Color.Transparent)
-                        .selectable(selected = isSelected, role = Role.Tab) { onSelectTab(tab) }
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    val color = if (isSelected) colors.onPrimaryContainer else colors.onSurface
-                    Text(tab.title, color = color, fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium)
-                    if (open > 0) Text("$open", color = if (isSelected) color else colors.secondary, fontWeight = FontWeight.Bold)
-                }
-            }
-            Column(Modifier.padding(top = 16.dp)) {
-                // A mouse cannot pull down to refresh.
-                TextButton(onClick = onRefresh, enabled = !state.refreshing) { Text("Aktualisieren") }
-                if (state.communities.size > 1) TextButton(onClick = onChangeCommunity) { Text("Runde wechseln") }
-                TextButton(onClick = onLogout) { Text("Abmelden") }
-            }
-        }
-        // Always at the bottom, even if everything above has to scroll. Moved so that the icon lines up with the texts.
-        ThemeButton(Modifier.offset(x = (-2).dp))
-    }
-}
-
-@Composable
-private fun Header(state: HomeState, onChangeCommunity: () -> Unit, onLogout: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                state.community?.name ?: "Tippkurve",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            state.me?.let {
-                Text(
-                    "${it.name} · Platz ${it.position} · ${it.totalPoints} Punkte",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // With a group its name needs the room, so the button moves to the next line.
-        if (state.community == null) ThemeButton()
-        if (state.community != null && state.communities.size > 1) {
-            TextButton(onClick = onChangeCommunity) { Text("Wechseln") }
-        }
-        TextButton(onClick = onLogout) { Text("Abmelden") }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Tabs(
-    tabs: List<HomeTab>,
-    selected: HomeTab,
-    openCounts: Map<HomeTab, Int?>,
-    onSelect: (HomeTab) -> Unit,
-) {
-    PrimaryScrollableTabRow(
-        selectedTabIndex = tabs.indexOf(selected),
-        modifier = Modifier.padding(vertical = 8.dp),
-        containerColor = Color.Transparent,
-        edgePadding = 8.dp,
-        minTabWidth = 72.dp,
-    ) {
-        tabs.forEach { tab ->
-            val open = openCounts[tab] ?: 0
-            Tab(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                text = { Text(if (open > 0) "${tab.title} ($open)" else tab.title, maxLines = 1, softWrap = false) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            // Longer lines would only move the names away from their points.
+            RankingTab(
+                overview = overview,
+                participantId = state.me?.participantId,
+                placedTips = state.placedTips,
+                modifier = Modifier.widthIn(max = 760.dp),
+                onSelectMe = viewModel::selectParticipant,
             )
         }
     }
 }
 
+/** Above the choice of a group. */
 @Composable
-private fun SeasonPicker(
-    state: HomeState,
-    onSelect: (Season?) -> Unit,
-    modifier: Modifier = Modifier.padding(start = 8.dp),
-) {
-    if (state.archivedSeasons.isEmpty()) return
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        TextButton(onClick = { expanded = true }) { Text("${state.season?.name ?: CURRENT_SEASON} ▾") }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.extraColors.menu,
-        ) {
-            (listOf(null) + state.archivedSeasons).forEach { season ->
-                DropdownMenuItem(
-                    text = { Text(season?.name ?: CURRENT_SEASON) },
-                    onClick = {
-                        expanded = false
-                        if (season != state.season) onSelect(season)
-                    },
-                )
-            }
-        }
+private fun PickerHeader(onLogout: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Tippkurve", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        ThemeButton()
+        ActionIcon(AppIcon.Logout, "Abmelden", onClick = onLogout)
     }
 }
 
+/** Kicktipp usually answers so quickly that a bar would only flash. */
+@Composable
+private fun SlowLoadingBar(loading: Boolean) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) delay(SLOW_MILLIS)
+        visible = loading
+    }
+    if (visible && loading) {
+        LinearProgressIndicator(
+            Modifier.fillMaxWidth().height(3.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+        )
+    }
+}
+
+private const val SLOW_MILLIS = 800L
+private const val MAX_HISTORY = 20
 private const val PULL_COOLDOWN_MILLIS = 1500L
-private const val CURRENT_SEASON = "Aktuelle Saison"
-
-@Composable
-private fun MatchdaySwitcher(overview: MatchdayOverview, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = { onSelect(overview.matchday - 1) }, enabled = overview.matchday > 1) { Text("‹ Zurück") }
-        Text(overview.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        TextButton(
-            onClick = { onSelect(overview.matchday + 1) },
-            enabled = overview.matchday < overview.lastMatchday,
-        ) { Text("Weiter ›") }
-    }
-}
 
 @Composable
 internal fun Message(text: String, action: String? = null, onAction: () -> Unit = {}) {
@@ -372,7 +441,7 @@ internal fun Message(text: String, action: String? = null, onAction: () -> Unit 
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(text, textAlign = TextAlign.Center)
-                    if (action != null) Button(onClick = onAction, colors = brandButtonColors()) { Text(action) }
+                    if (action != null) ActionIcon(AppIcon.Refresh, action, onClick = onAction)
                 }
             }
         }

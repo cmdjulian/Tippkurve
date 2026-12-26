@@ -3,25 +3,29 @@ package io.github.cmdjulian.tippkurve.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.cmdjulian.tippkurve.ui.rememberKeyboardScrollState
 
-/** From this window width on, the navigation moves from the top to the side. */
-internal val sidebarBreakpoint = 840.dp
+/** From this width on, everything in the bar at the top fits into one line. */
+internal val oneLineBreakpoint = 720.dp
 
-/** From this window width on, there is room for the ranking next to the tips. */
+/** From this width on, there is room for two columns. */
+internal val twoColumnBreakpoint = 840.dp
+
+/** From this width on, there is room for the ranking next to the tips. */
 internal val sidePaneBreakpoint = 1100.dp
 
 /** The one distance between cards, and between cards and the edges. */
@@ -49,16 +53,23 @@ internal class CardGridScope {
  * so the content must support intrinsic measurements, except for [CardGridScope.fullLine].
  */
 @Composable
-internal fun CardGrid(minColumnWidth: Dp = 345.dp, maxColumns: Int = 4, content: CardGridScope.() -> Unit) {
+internal fun CardGrid(
+    minColumnWidth: Dp = 345.dp,
+    maxColumns: Int = 4,
+    /** Whether the cards of an incomplete last row grow, instead of leaving a gap. */
+    fillLastRow: Boolean = false,
+    content: CardGridScope.() -> Unit,
+) {
     val cards = CardGridScope().apply(content).cards
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = ((maxWidth - cardSpacing) / (minColumnWidth + cardSpacing)).toInt().coerceIn(1, maxColumns)
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(cardSpacing),
+        // Not a lazy list: there are few cards, and Tab can only reach text fields that exist. Reusing rows also
+        // sometimes crashed Compose 1.13.0 with "LayoutNode not found in RectList".
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberKeyboardScrollState()).padding(cardSpacing),
             verticalArrangement = Arrangement.spacedBy(cardSpacing),
         ) {
-            items(gridRows(cards, columns, CardGridScope.Card::fullLine)) { row ->
+            gridRows(cards, columns, CardGridScope.Card::fullLine).forEach { row ->
                 if (columns == 1 || row.first().fullLine) {
                     row.first().content()
                 } else {
@@ -70,7 +81,7 @@ internal fun CardGrid(minColumnWidth: Dp = 345.dp, maxColumns: Int = 4, content:
                             Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) { card.content() }
                         }
                         // Keeps the columns of an incomplete last row aligned.
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        if (!fillLastRow) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

@@ -50,7 +50,7 @@ private val NightColors = darkColorScheme(
     onBackground = Color(0xFFF1F4FB),
     surface = Color(0xFF0D1220),
     onSurface = Color(0xFFF1F4FB),
-    surfaceVariant = Color(0xFF1A2236),
+    surfaceVariant = Color(0xFF1E2741),
     onSurfaceVariant = Color(0xFF9CA8C2),
     outline = Color(0xFF5D6A87),
     outlineVariant = Color(0xFF2A3550),
@@ -63,14 +63,16 @@ internal class ExtraColors(
     val tooltip: Color,
     /** Menus open on top of cards, where only a light theme shows their shadow. */
     val menu: Color,
-    /** Sets white cards apart from a light background. Dark cards stand out by themselves. */
+    /** The menu at the side, on which other menus open. */
+    val sideMenu: Color,
+    /** The footballer behind everything, close to the background so that texts and cards stand out from it. */
+    val motif: Color,
+    /** Sets the cards apart from the background and the footballer on it. */
     val cardBorder: Color,
     val gain: Color,
     val loss: Color,
     /** Bars below the average, next to `primary` for those above it. */
     val weakBar: Color,
-    /** Where the gradient of the large red cards ends. White text has to stay readable on it. */
-    val redCardEnd: Color,
     /** Told apart from each other and from `primary`, which is always the user. */
     val players: List<Color>,
 )
@@ -81,22 +83,24 @@ internal val highlightOnRed = Color(0xFFFFC857)
 private val LightExtras = ExtraColors(
     tooltip = Color(0xFFFFEDE6),
     menu = Color.White,
+    sideMenu = Color(0xFFF4F0EE),
+    motif = Color(0xFFDCD6D3),
     cardBorder = Color(0xFFCFC6C2),
     gain = Color(0xFF1E7A3C),
     loss = Color(0xFFB3261E),
     weakBar = Color(0xFFDD8E7B),
-    redCardEnd = Color(0xFF7A1200),
     players = listOf(0xFFB87A00, 0xFF1B7FA6, 0xFF2E8B4F, 0xFF7C4DCC, 0xFFC2408F, 0xFF6E615D).map(::Color),
 )
 
 private val NightExtras = ExtraColors(
     tooltip = Color(0xFF33415F),
-    menu = Color(0xFF2A3654),
-    cardBorder = Color.Transparent,
+    menu = Color(0xFF2F3C5C),
+    sideMenu = Color(0xFF192136),
+    motif = Color(0xFF161D30),
+    cardBorder = Color(0xFF313D5C),
     gain = Color(0xFF7ED99A),
     loss = Color(0xFFFF8A80),
     weakBar = Color(0xFFA32A20),
-    redCardEnd = Color(0xFF3A1830),
     players = listOf(0xFFFFC857, 0xFF7EC8E3, 0xFF7ED99A, 0xFFC9A2FF, 0xFFFF9FD0, 0xFFD5DCEB).map(::Color),
 )
 

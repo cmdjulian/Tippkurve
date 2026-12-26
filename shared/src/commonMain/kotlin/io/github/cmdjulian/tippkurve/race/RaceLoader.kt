@@ -7,7 +7,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.Season
 import io.github.cmdjulian.tippkurve.kicktipp.TipRule
 
 /** Combines the group's tips from Kicktipp with the goals from OpenLigaDB. */
-internal class RaceLoader(private val repository: KicktippRepository, private val openLigaDb: OpenLigaDb = OpenLigaDb()) {
+internal class RaceLoader(private val repository: KicktippRepository, private val openLigaDb: OpenLigaDb) {
     private data class Key(val community: String, val seasonId: String?, val matchday: Int = 0)
 
     private val rules = mutableMapOf<Key, List<TipRule>>()

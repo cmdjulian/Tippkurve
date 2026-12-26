@@ -1,11 +1,15 @@
 package io.github.cmdjulian.tippkurve.race
 
+import io.github.cmdjulian.tippkurve.duel.finalResult
 import io.github.cmdjulian.tippkurve.kicktipp.Score
 import io.github.cmdjulian.tippkurve.kicktipp.createHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,7 +22,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.time.Instant
 
 internal data class Goal(val minute: Int, val score: Score)
 
@@ -30,31 +33,49 @@ internal data class LeagueMatch(
     /** Null if the goals are incomplete or lack their minutes. */
     val goals: List<Goal>?,
     val finished: Boolean,
+    val homeId: Int = 0,
+    val awayId: Int = 0,
+    /** Null as long as there is none. */
+    val result: Score? = null,
 )
 
 internal data class League(val shortcut: String, val season: Int)
 
 /** Matches and goals from the public, community-run database openligadb.de. */
 internal class OpenLigaDb(private val client: HttpClient = createHttpClient()) {
-    private val cache = mutableMapOf<League, List<LeagueMatch>>()
+    private class Entry(val matches: List<LeagueMatch>, val loadedAt: Instant)
+
+    private val cache = mutableMapOf<League, Entry>()
+
+    /** Everything about the matches of two teams against each other, or null if the request failed. */
+    suspend fun duels(teamId: Int, otherTeamId: Int): String? = try {
+        client.get("https://api.openligadb.de/getmatchdata/$teamId/$otherTeamId")
+            .takeIf { it.status.isSuccess() }?.bodyAsText()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     /** Unknown leagues and failed requests lead to an empty list. */
     suspend fun matches(league: League, fresh: Boolean = false): List<LeagueMatch> {
-        if (!fresh) cache[league]?.let { return it }
+        cache[league]?.takeIf { !fresh && Clock.System.now() - it.loadedAt < MAX_AGE }?.let { return it.matches }
         return try {
             val response = client.get("https://api.openligadb.de/getmatchdata/${league.shortcut}/${league.season}")
             // An unknown league stays unknown, but a server error may be gone the next time.
-            if (response.status.value >= 500) return cache[league].orEmpty()
+            if (response.status.value >= 500) return cache[league]?.matches.orEmpty()
             val body = if (response.status.isSuccess()) response.bodyAsText() else "[]"
-            withContext(Dispatchers.Default) { parseMatches(body) }.also { cache[league] = it }
+            withContext(Dispatchers.Default) { parseMatches(body) }.also { cache[league] = Entry(it, Clock.System.now()) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            cache[league].orEmpty()
+            cache[league]?.matches.orEmpty()
         }
     }
 }
 
+/** Long enough to look at a whole matchday, but new results appear without a restart. */
+private val MAX_AGE = 30.minutes
 private const val LAST_POSSIBLE_MINUTE = 135
 
 internal fun parseMatches(json: String): List<LeagueMatch> = Json.parseToJsonElement(json).jsonArray.mapNotNull { element ->
@@ -71,6 +92,9 @@ internal fun parseMatches(json: String): List<LeagueMatch> = Json.parseToJsonEle
             goals != null && (!finished || (goals.lastOrNull()?.score ?: Score(0, 0)) in results)
         },
         finished = finished,
+        homeId = match["team1"]?.number("teamId") ?: 0,
+        awayId = match["team2"]?.number("teamId") ?: 0,
+        result = finalResult(match["matchResults"]?.jsonArray.orEmpty())?.first,
     )
 }
 
@@ -89,11 +113,13 @@ private fun goals(match: JsonObject): List<Goal>? {
     }
 }
 
-private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+internal fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 
-private fun JsonElement.score(home: String, away: String): Score? {
+internal fun JsonElement.number(key: String): Int? = jsonObject[key]?.jsonPrimitive?.intOrNull
+
+internal fun JsonElement.score(home: String, away: String): Score? {
     return Score(
-        jsonObject[home]?.jsonPrimitive?.intOrNull ?: return null,
-        jsonObject[away]?.jsonPrimitive?.intOrNull ?: return null,
+        number(home) ?: return null,
+        number(away) ?: return null,
     )
 }

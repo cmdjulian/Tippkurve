@@ -2,11 +2,15 @@ package io.github.cmdjulian.tippkurve.kicktipp
 
 import io.github.cmdjulian.tippkurve.login.KICKTIPP_URL
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
+import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.isSuccess
+import io.ktor.http.parameters
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,7 +25,10 @@ internal expect object SessionCookies {
     suspend fun store(setCookieHeaders: List<String>)
 }
 
-internal class KicktippHttp(private val client: HttpClient = createHttpClient()) {
+internal class KicktippHttp(
+    private val client: HttpClient = createHttpClient(),
+    private val sessionHeader: suspend () -> String = SessionCookies::header,
+) {
     // One request at a time: Kicktipp may renew the session cookie with any response, and it keeps the load low.
     private val mutex = Mutex()
 
@@ -39,11 +46,21 @@ internal class KicktippHttp(private val client: HttpClient = createHttpClient())
         }
     }
 
-    private suspend fun load(path: String): String {
+    /** Sends a form and returns the page that Kicktipp shows afterwards. */
+    suspend fun submit(path: String, fields: List<Pair<String, String>>): String = mutex.withLock { load(path, fields) }
+
+    private suspend fun load(path: String, form: List<Pair<String, String>>? = null): String {
         var url = KICKTIPP_URL + path
+        var fields = form
         repeat(MAX_REDIRECTS) {
-            val response = client.get(url) {
-                header(HttpHeaders.Cookie, SessionCookies.header())
+            val response = client.request(url) {
+                fields?.let {
+                    method = HttpMethod.Post
+                    header(HttpHeaders.Origin, KICKTIPP_URL)
+                    header(HttpHeaders.Referrer, KICKTIPP_URL + path)
+                    setBody(FormDataContent(parameters { it.forEach { (name, value) -> append(name, value) } }))
+                }
+                header(HttpHeaders.Cookie, sessionHeader())
                 header(HttpHeaders.UserAgent, "Tippkurve/1.0")
                 header(HttpHeaders.AcceptLanguage, "de")
             }
@@ -54,6 +71,7 @@ internal class KicktippHttp(private val client: HttpClient = createHttpClient())
             }
             val target = response.headers[HttpHeaders.Location].orEmpty()
             if ("/profil/login" in target) throw KicktippException.NotLoggedIn()
+            fields = null // Like a browser, which only loads the page it is sent to after a form.
             url = when {
                 target.startsWith("$KICKTIPP_URL/") -> target
                 target.startsWith("/") && !target.startsWith("//") -> KICKTIPP_URL + target

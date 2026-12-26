@@ -3,10 +3,20 @@ package io.github.cmdjulian.tippkurve.kicktipp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Read-only access to the user's prediction groups. A null matchday or season means the current one. */
+/** Access to the user's prediction groups. A null matchday or season means the current one. */
 interface KicktippRepository {
     suspend fun communities(): List<Community>
     suspend fun ownTips(community: String, matchday: Int? = null): OwnTips
+
+    /**
+     * Saves [tips] by match id, leaves all others as they are, and returns what Kicktipp has stored afterwards.
+     * Null deletes a tip.
+     */
+    suspend fun saveTips(community: String, matchday: Int, tips: Map<String, Score?>): OwnTips
+
+    /** The same for the options picked in [BonusChoice.field]. */
+    suspend fun saveBonusTips(community: String, answers: Map<String, String?>): List<OwnBonusTip>
+
     suspend fun overview(community: String, matchday: Int? = null, season: Season? = null): MatchdayOverview
     suspend fun bonusTips(community: String, season: Season? = null): List<BonusTip>
     suspend fun leagueTable(community: String): LeagueTable?
@@ -26,6 +36,41 @@ internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHt
         val current = matchday ?: parse(html, KicktippParser::currentMatchday)
         return parse(http.page("/$community/tippabgabe${query(current)}"), KicktippParser::ownTips)
             ?: OwnTips(current, emptyList())
+    }
+
+    override suspend fun saveTips(community: String, matchday: Int, tips: Map<String, Score?>): OwnTips {
+        submit(
+            community,
+            path = "/$community/tippabgabe${query(matchday)}",
+            changes = tips.flatMap { (id, score) ->
+                listOf(
+                    "spieltippForms[$id].heimTipp" to score?.home?.toString().orEmpty(),
+                    "spieltippForms[$id].gastTipp" to score?.away?.toString().orEmpty(),
+                )
+            }.toMap(),
+            matchday = matchday,
+        )
+        val saved = ownTips(community, matchday)
+        val stored = saved.tips.filter { it.id != null }.associate { it.id to it.tip }
+        if (tips.any { (id, score) -> id !in stored || stored[id] != score }) throw KicktippException.TipsNotSaved()
+        return saved
+    }
+
+    override suspend fun saveBonusTips(community: String, answers: Map<String, String?>): List<OwnBonusTip> {
+        val path = "/$community/tippabgabe?bonus=true"
+        submit(community, path, answers.mapValues { it.value ?: NO_ANSWER })
+        val saved = parse(http.page(path), KicktippParser::ownBonusTips)
+        val stored = saved.flatMap(OwnBonusTip::choices).associate { it.field to it.selected }
+        if (answers.any { (field, value) -> field !in stored || stored[field] != value }) throw KicktippException.TipsNotSaved()
+        return saved
+    }
+
+    /** The form contains everything, so a fresh one keeps tips that were changed somewhere else in the meantime. */
+    private suspend fun submit(community: String, path: String, changes: Map<String, String>, matchday: Int? = null) {
+        val form = parse(http.page(path)) { KicktippParser.tipForm(it, changes) } ?: throw KicktippException.TipsClosed()
+        if (matchday != null && form.matchday != matchday) throw KicktippException.UnexpectedPage()
+        if (form.action != "/$community/tippabgabe") throw KicktippException.UnexpectedPage()
+        http.submit(form.action, form.fields)
     }
 
     override suspend fun overview(community: String, matchday: Int?, season: Season?): MatchdayOverview =
