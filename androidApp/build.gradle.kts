@@ -31,8 +31,9 @@ android {
         applicationId = "io.github.cmdjulian.tippkurve"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionName = providers.gradleProperty("appVersion").get()
+        // 1.2.3 becomes 10203, because Android only installs a higher number as an update.
+        versionCode = versionName!!.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
     }
     packaging {
         resources {

@@ -27,7 +27,9 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Tippkurve"
-            packageVersion = "1.0.0"
+            packageVersion = providers.gradleProperty("appVersion").get()
+            description = "Tippkurve"
+            vendor = "cmdjulian"
 
             modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported")
 
@@ -36,9 +38,20 @@ compose.desktop {
                 bundleID = "io.github.cmdjulian.tippkurve.desktop"
                 iconFile = file("icons/icon.icns")
             }
-            windows { iconFile = file("icons/icon.ico") }
+            windows {
+                iconFile = file("icons/icon.ico")
+                menu = true
+                shortcut = true
+                // Installs without an administrator.
+                perUserInstall = true
+                // Must stay the same, or a new version would be installed next to the old one.
+                upgradeUuid = "59387172-51f8-4529-b0dc-1883eba9ecf2"
+            }
             linux {
                 packageName = "tippkurve"
+                debMaintainer = "cmdjulian@users.noreply.github.com"
+                appCategory = "Sports"
+                shortcut = true
                 iconFile = file("icons/icon.png")
             }
         }

@@ -45,7 +45,14 @@ private fun describeApp() {
     val system = System.getProperty("os.name")
     System.setProperty("nucleus.app.id", "io.github.cmdjulian.tippkurve")
     System.setProperty("nucleus.app.name", "Tippkurve")
-    System.setProperty("nucleus.executable.type", if (system.startsWith("Mac")) "dmg" else if (system.startsWith("Windows")) "msi" else "deb")
+    val type = when {
+        system.startsWith("Mac") -> "dmg"
+        system.startsWith("Windows") -> "msi"
+        // Set by the AppImage itself, which the autostart has to start instead of what is unpacked for this run only.
+        System.getenv("APPIMAGE") != null -> "appimage"
+        else -> "deb"
+    }
+    System.setProperty("nucleus.executable.type", type)
 }
 
 // Compose's own windows cannot show the system's web view, which the Kicktipp login needs.

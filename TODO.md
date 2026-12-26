@@ -13,12 +13,8 @@
 - [ ] "Wunschergebnis"
 
 ## Releases
-- [ ] Release workflow on GitHub Actions that builds all packages for a version tag and publishes them as a GitHub release
-      - macOS: DMG for Apple silicon only, not for Intel
-      - Linux AppImage needs `appimagetool`, because Compose's own format of that name is only a folder
-      - Leave out the native libraries of other systems, which every package contains so far
-      - Windows: MSI for x64, and for arm64 if it takes little effort
-      - Linux: DEB and AppImage, both for amd64 and arm64
+- [ ] Publish the first release: push a tag such as `v1.0.0`. The workflow builds, installs and starts every package first
+- [ ] Leave out the native libraries of other systems, which every package contains so far
 - [ ] Shrink the desktop packages with ProGuard (`packageRelease...`), if it takes little effort
 - [ ] Check the Java modules of the packaged app (`suggestRuntimeModules`) and start every package once
 - [ ] Signing for macOS, and maybe Windows
