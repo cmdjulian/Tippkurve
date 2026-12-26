@@ -40,8 +40,20 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    // Only the release workflow and the owner have the key. Without it, the release APK stays unsigned.
+    val keyFile = providers.environmentVariable("ANDROID_KEY_FILE").orNull
+    val keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+    if (keyFile != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keyFile)
+            storePassword = keyPassword
+            keyAlias = "tippkurve"
+            this.keyPassword = keyPassword
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
