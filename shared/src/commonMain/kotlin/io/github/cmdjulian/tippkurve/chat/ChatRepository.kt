@@ -12,15 +12,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Something about chats that did not work, in words for the user. */
-internal class ChatException(
-    message: String,
-    /** The last message before one that may or may not have arrived. */
-    val unconfirmedAfter: Long? = null,
-) : Exception(message)
+internal class ChatException(message: String) : Exception(message)
 
 /** The chats of one group. */
 internal class ChatRepository(private val community: String, private val http: KicktippHttp = KicktippHttp()) {
-    suspend fun chats(): List<Chat> = parse { KicktippParser.chats(http.page("/$community/chatliste")) }
+    suspend fun chats(): List<Chat> = parse {
+        val html = http.page("/$community/chatliste")
+        // Otherwise all chats would count as new after a page that says something else.
+        KicktippParser.chats(html).distinctBy(Chat::id).ifEmpty { if (LIST_ID in html) emptyList() else throw KicktippException.UnexpectedPage() }
+    }
 
     suspend fun contacts(): ChatContacts = parse { ChatParser.contacts(http.page("/$community/chatanlegen")) }
 
@@ -35,9 +35,9 @@ internal class ChatRepository(private val community: String, private val http: K
 
     /**
      * Sends [text] and returns the chat with the message in it. [unconfirmedAfter] is from an earlier try, which may
-     * have arrived after all.
+     * have arrived after all. [onSending] gets the last message before this one, right before it leaves.
      */
-    suspend fun send(chat: ChatRef, text: String, unconfirmedAfter: Long? = null): ChatContent {
+    suspend fun send(chat: ChatRef, text: String, unconfirmedAfter: Long? = null, onSending: (Long) -> Unit = {}): ChatContent {
         val before = content(chat)
         if (unconfirmedAfter != null && before.contains(text, unconfirmedAfter)) return before
         val form = before.form ?: throw ChatException("In diesem Chat kannst du nur lesen.")
@@ -46,6 +46,7 @@ internal class ChatRepository(private val community: String, private val http: K
         // Like in a browser.
         val fields = form.filledIn(mapOf(TEXT_FIELD to listOf(text.replace("\n", "\r\n"))))
         if (fields == null || !form.isPost || form.action.substringBefore('?') != "/$community/chat") throw KicktippException.UnexpectedPage()
+        onSending(before.lastMessage)
         val answer = answerTo(form, fields)?.let { parse { ChatParser.content(it) } }
         if (answer != null && answer.contains(text, before.lastMessage)) return answer
         val after = try {
@@ -55,10 +56,10 @@ internal class ChatRepository(private val community: String, private val http: K
         } catch (e: KicktippException.NotLoggedIn) {
             throw e
         } catch (_: Exception) {
-            throw ChatException("Unklar, ob die Nachricht angekommen ist. Sie wird beim nächsten Versuch nicht doppelt gesendet.", before.lastMessage)
+            throw ChatException("Unklar, ob die Nachricht angekommen ist. Sie wird beim nächsten Versuch nicht doppelt gesendet.")
         }
         if (after.contains(text, before.lastMessage)) return after
-        throw ChatException("Kicktipp hat die Nachricht nicht übernommen.", before.lastMessage)
+        throw ChatException("Kicktipp hat die Nachricht nicht übernommen.")
     }
 
     /** Null if the connection broke, when it is unclear whether Kicktipp got the message. */
@@ -77,7 +78,7 @@ internal class ChatRepository(private val community: String, private val http: K
         if (!mute.path.startsWith("/$community/")) throw KicktippException.UnexpectedPage()
         val page = http.open(mute.path)
         // In case Kicktipp wants to have it confirmed. Anything else on that page is none of our business.
-        val form = parse { PageFormParser.forms(page.html, page.path) }.singleOrNull()?.takeIf { "stumm" in it.action && it.fields.isEmpty() }
+        val form = parse { PageFormParser.forms(page.html, page.path) }.singleOrNull()?.takeIf { ChatParser.isMutePage(it.action) && it.fields.isEmpty() }
         form?.filledIn(emptyMap())?.let { http.send(form, it) }
         val after = content(chat)
         if (after.mute == null || after.mute.isMuted == mute.isMuted) throw ChatException("Kicktipp hat das nicht bestätigt.")
@@ -88,6 +89,7 @@ internal class ChatRepository(private val community: String, private val http: K
 
     private companion object {
         const val TEXT_FIELD = "text"
+        const val LIST_ID = "id=\"chats\""
     }
 }
 

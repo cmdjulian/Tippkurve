@@ -59,7 +59,9 @@ class ChatRepositoryTest {
     @Test
     fun reportsWhatKicktippDidNotStore(): Unit = runTest {
         kicktipp.rejects = true
-        assertEquals(12, assertFailsWith<ChatException> { repository.send(forum, "Moin") }.unconfirmedAfter)
+        var after = 0L
+        assertFailsWith<ChatException> { repository.send(forum, "Moin") { after = it } }
+        assertEquals(12, after)
         assertFailsWith<ChatException> { repository.send(forum, "x".repeat(51)) }
         assertFailsWith<ChatException> { repository.send(ChatRef("Mitteilungen", "9"), "Hi") }
         assertEquals(1, kicktipp.posts.size)
@@ -68,7 +70,8 @@ class ChatRepositoryTest {
     @Test
     fun neverSendsTwiceAfterTheConnectionBroke(): Unit = runTest {
         kicktipp.breaksAfterPost = true
-        val after = assertFailsWith<ChatException> { repository.send(forum, "Hallo zusammen") }.unconfirmedAfter
+        var after = 0L
+        assertFailsWith<ChatException> { repository.send(forum, "Hallo zusammen") { after = it } }
         kicktipp.isOffline = false
         assertEquals("Hallo zusammen", repository.send(forum, "Hallo zusammen", after).lines.first().text)
         assertEquals(1, kicktipp.posts.size)
@@ -86,6 +89,24 @@ class ChatRepositoryTest {
         kicktipp.ignoresMute = true
         assertFailsWith<ChatException> { repository.switchMute(forum, mute) }
         assertFailsWith<KicktippException.UnexpectedPage> { repository.switchMute(forum, mute.copy(path = "/andere/chatstummschalten?x=1")) }
+    }
+
+    @Test
+    fun neverTakesAnotherLinkForMuting() {
+        val html = """<div class="pagetitle">Forum</div><div class="pagetitleSeitenmenue"><a href="/stummtisch/chatinboxleeren?chatInboxId=7">Chat leeren</a>
+            %s</div><div id="chat"></div>"""
+        fun mute(link: String) = ChatParser.content(KicktippPage("/stummtisch/chat?chatId=7", html.replace("%s", link)))?.mute
+        assertNull(mute(""))
+        val link = """<a href="/stummtisch/chatstummschalten?chatInboxId=7">Stummschalten</a>"""
+        assertEquals(MuteLink("/stummtisch/chatstummschalten?chatInboxId=7", "Stummschalten"), mute(link))
+    }
+
+    @Test
+    fun doesNotTakeAnotherPageForAnEmptyList(): Unit = runTest {
+        kicktipp.list = "Wartungsarbeiten"
+        assertFailsWith<KicktippException.UnexpectedPage> { repository.chats() }
+        kicktipp.list = """<div id="chats"></div>"""
+        assertEquals(emptyList(), repository.chats())
     }
 
     @Test
@@ -116,8 +137,12 @@ class ChatRepositoryTest {
 
     @Test
     fun keepsWhatNoLongerFitsOnThePage() {
-        fun content(vararg ids: Long) = ChatContent("7", "", ids.map { ChatLine(it, "", "", false, "", "") }, null, null)
+        fun content(vararg ids: Long) = ChatContent("7", "", ids.map { ChatLine(it, "", "", false, "", "") }, null, null, hasOlder = true)
         assertEquals(listOf(4L, 3L, 2L, 1L), content(4, 3).after(content(3, 2, 1)).lines.map(ChatLine::id))
+        // Nobody would notice that 4 is missing.
+        assertEquals(listOf(6L, 5L), content(6, 5).after(content(3, 2, 1)).lines.map(ChatLine::id))
+        // Everything fits on the page, so the others were deleted.
+        assertEquals(listOf(4L), content(4).copy(hasOlder = false).after(content(3, 2, 1)).lines.map(ChatLine::id))
         assertEquals(emptyList(), content().after(content(1)).lines)
     }
 }

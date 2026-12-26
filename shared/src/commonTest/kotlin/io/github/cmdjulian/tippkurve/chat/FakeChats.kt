@@ -36,6 +36,15 @@ internal class FakeChats {
     var ignoresMute = false
     var asksBeforeMute = false
 
+    /** The chat that already exists with the member. */
+    var existingChat: String? = null
+
+    /** A chat whose page is something else. */
+    var broken: String? = null
+
+    /** Instead of the list of all chats. */
+    var list: String? = null
+
     val http = KicktippHttp(
         HttpClient(
             MockEngine { request ->
@@ -54,8 +63,8 @@ internal class FakeChats {
                 }
                 respond(
                     when (request.url.encodedPath) {
-                        "/runde/chatliste" -> list()
-                        "/runde/chat" -> chat(query["chatId"])
+                        "/runde/chatliste" -> list ?: list()
+                        "/runde/chat" -> if (broken != null && query["chatId"] == broken) "Fehler" else chat(query["chatId"] ?: existingChat)
                         "/runde/chatanlegen" -> MEMBERS
                         else -> mute(query["chatInboxId"].orEmpty(), isAnswer = request.method == HttpMethod.Post)
                     },

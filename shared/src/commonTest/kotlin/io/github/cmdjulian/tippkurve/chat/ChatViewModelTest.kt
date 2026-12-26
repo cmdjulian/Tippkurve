@@ -122,6 +122,54 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun doesNotSendTwiceAfterARestart() = test {
+        model.open(forum).join()
+        kicktipp.breaksAfterPost = true
+        type("Kommt das an?")
+        model.send()?.join()
+        kicktipp.isOffline = false
+        model = create(this)
+        model.open(forum).join()
+        assertEquals("", draft())
+        assertEquals(1, kicktipp.posts.size)
+    }
+
+    @Test
+    fun keepsAnotherMessageThatStartsLikeTheOneBefore() = test {
+        model.open(forum).join()
+        kicktipp.breaksAfterPost = true
+        type("Ja")
+        model.send()?.join()
+        type("Jawohl")
+        kicktipp.isOffline = false
+        model.loadChat().join()
+        assertEquals("Jawohl", draft())
+    }
+
+    @Test
+    fun keepsWhatWasTypedBeforeAMemberStartedTheChat() = test {
+        val dora = ChatRef("Dora", memberId = "70")
+        reads.saveDraft(dora.query, "Hallo Dora")
+        type("Bis morgen", ChatRef("Dora", "10"))
+        kicktipp.chats["10"] = FakeChat("Dora", mutableListOf(FakeMessage(20, "Dora", "Hi")))
+        kicktipp.existingChat = "10"
+        model.open(dora).join()
+        assertEquals("10", state.open?.ref?.chatId)
+        assertEquals("Hallo Dora\nBis morgen", draft(ChatRef("Dora", "10")))
+        assertEquals("Hallo Dora\nBis morgen" to "", reads.draft("chatId=10") to reads.draft(dora.query))
+    }
+
+    @Test
+    fun oneBrokenChatDoesNotHideTheOthers() = test {
+        model.loadList().join()
+        kicktipp.broken = "7"
+        kicktipp.add("7", FakeMessage(20, "Ben", "Hey"))
+        kicktipp.add("8", FakeMessage(21, "Carla", "Hey"))
+        model.loadList().join()
+        assertEquals(mapOf("8" to 1) to null, state.unread to state.error)
+    }
+
+    @Test
     fun turnsAMemberIntoAChat() = test {
         model.loadContacts().join()
         val dora = assertNotNull(state.contacts).members.single()
@@ -163,6 +211,7 @@ class ChatViewModelTest {
         type("Noch nicht fertig")
         model.loadChat().join()
         assertTrue(state.sessionExpired)
+        model.saveDraft(forum)
         assertEquals("Noch nicht fertig", reads.draft(forum.query))
         reads.clear()
         assertEquals("", reads.draft(forum.query))

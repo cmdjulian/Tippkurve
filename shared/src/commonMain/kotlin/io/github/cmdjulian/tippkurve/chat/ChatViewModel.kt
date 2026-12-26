@@ -71,15 +71,37 @@ internal class ChatViewModel(
 
     fun draft(chat: ChatRef): TextFieldState = drafts.getOrPut(chat.query) { TextFieldState(reads.draft(chat.query)) }
 
-    /** For the case that the app or the session ends before the messages are sent. */
-    fun saveDrafts() = drafts.forEach { (chat, draft) -> reads.saveDraft(chat, draft.text.toString()) }
+    /** After every change, for the case that the app or the session ends before the message is sent. */
+    fun saveDraft(chat: ChatRef) = reads.saveDraft(chat.query, draft(chat).text.toString())
+
+    /** Also from before a restart, as long as its text is still there. */
+    private fun unconfirmed(chat: ChatRef): Unconfirmed? = unconfirmed[chat.query]
+        ?: draft(chat).text.toString().trim().let { text -> reads.unconfirmed(chat.query, text)?.let { Unconfirmed(text, it) } }
+
+    private fun setUnconfirmed(chat: ChatRef, message: Unconfirmed?) {
+        if (message == null) {
+            unconfirmed.remove(chat.query)
+            reads.removeUnconfirmed(chat.query)
+        } else {
+            unconfirmed[chat.query] = message
+            reads.saveUnconfirmed(chat.query, message.text, message.after)
+        }
+    }
 
     fun loadList(): Job = listJob?.takeIf { it.isActive } ?: viewModelScope.launch {
         attempt({ error -> mutableState.update { it.copy(error = error) } }) {
             val chats = repository.chats()
             mutableState.update { it.copy(chats = chats, error = null) }
             reads.marks.start(community, chats.map(Chat::id))
-            chats.forEach { count(it) }
+            chats.forEach {
+                try {
+                    count(it)
+                } catch (e: KicktippException.NotLoggedIn) {
+                    throw e
+                } catch (_: KicktippException) {
+                    // One chat that does not open says nothing about the others.
+                }
+            }
         }
     }.also { listJob = it }
 
@@ -137,12 +159,12 @@ internal class ChatViewModel(
         // The first message turns a member into a chat.
         val ref = if (chat.chatId == null && content.chatId != null) chat.copy(chatId = content.chatId) else chat
         if (ref != chat) {
-            drafts.remove(chat.query)?.let { if (draft(ref).text.isEmpty()) drafts[ref.query] = it }
-            reads.saveDraft(chat.query, "")
-            unconfirmed.remove(chat.query)?.let { unconfirmed[ref.query] = it }
+            unconfirmed(chat)?.let { setUnconfirmed(ref, it) }
+            setUnconfirmed(chat, null)
+            moveDraft(chat, ref)
         }
         var failure: String? = before?.failure
-        unconfirmed[ref.query]?.takeIf { content.contains(it.text, it.after) }?.let {
+        unconfirmed(ref)?.takeIf { content.contains(it.text, it.after) }?.let {
             clearDraft(ref, it.text)
             failures.remove(ref.query)
             failure = null
@@ -157,6 +179,17 @@ internal class ChatViewModel(
         if (isReading) ChatReads.visible = ref.chatId
         markRead()
         if (before.content != null && before.content.lastMessage != content.lastMessage) loadList()
+    }
+
+    /** Also what was typed before a restart, and never over something else. */
+    private fun moveDraft(from: ChatRef, to: ChatRef) {
+        val typed = draft(from)
+        val there = draft(to).text
+        if (typed.text.isNotBlank() && there.isNotBlank()) typed.edit { append("\n$there") }
+        if (typed.text.isNotBlank()) drafts[to.query] = typed
+        drafts.remove(from.query)
+        reads.saveDraft(from.query, "")
+        saveDraft(to)
     }
 
     private fun markRead() {
@@ -175,23 +208,21 @@ internal class ChatViewModel(
         sending += key
         failures.remove(key)
         updateOpen(open.ref) { it.copy(isSending = true, failure = null) }
+        saveDraft(open.ref)
         chatJob?.cancel()
         return viewModelScope.launch {
             var failure: String? = null
             attempt({ failure = it }) {
-                val earlier = unconfirmed[key]?.takeIf { it.text == text }
-                try {
-                    val content = repository.send(open.ref, text, earlier?.after)
-                    clearDraft(open.ref, text)
-                    show(open.ref, content)
-                } catch (e: ChatException) {
-                    e.unconfirmedAfter?.let { unconfirmed[key] = Unconfirmed(text, earlier?.after ?: it) }
-                    throw e
+                val earlier = unconfirmed(open.ref)?.takeIf { it.text == text }
+                val content = repository.send(open.ref, text, earlier?.after) {
+                    // From here on nobody knows until Kicktipp shows it, not even if the app ends.
+                    setUnconfirmed(open.ref, Unconfirmed(text, earlier?.after ?: it))
                 }
+                clearDraft(open.ref, text)
+                show(open.ref, content)
             }
             sending -= key
             failure?.let { failures[key] = it }
-            saveDrafts()
             // The chat may have got its id with this message.
             mutableState.update { state ->
                 val current = state.open?.takeIf { it.ref.query == key || (it.ref.memberId != null && it.ref.memberId == open.ref.memberId) }
@@ -202,13 +233,16 @@ internal class ChatViewModel(
 
     /** Leaves alone what the user has typed while the message was on its way. */
     private fun clearDraft(chat: ChatRef, sent: String) {
-        unconfirmed.remove(chat.query)
+        setUnconfirmed(chat, null)
         draft(chat).edit {
             val start = asCharSequence().indexOfFirst { !it.isWhitespace() }
             if (start < 0 || !asCharSequence().startsWith(sent, start)) return@edit
             val rest = asCharSequence().drop(start + sent.length)
+            // The user went on with the same word, so this is another message.
+            if (rest.firstOrNull()?.isWhitespace() == false) return@edit
             delete(0, start + sent.length + rest.takeWhile(Char::isWhitespace).length)
         }
+        saveDraft(chat)
     }
 
     fun switchMute(): Job? {
@@ -244,7 +278,6 @@ internal class ChatViewModel(
             throw e
         } catch (_: KicktippException.NotLoggedIn) {
             onError(KicktippException.NotLoggedIn().message.orEmpty())
-            saveDrafts()
             mutableState.update { it.copy(sessionExpired = true) }
         } catch (e: KicktippException) {
             onError(e.message.orEmpty())

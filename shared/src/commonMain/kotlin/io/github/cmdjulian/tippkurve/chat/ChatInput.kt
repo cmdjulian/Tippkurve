@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -54,13 +55,14 @@ import io.github.cmdjulian.tippkurve.ui.AppIcon
 import io.github.cmdjulian.tippkurve.ui.LocalKeyboardScroll
 import io.github.cmdjulian.tippkurve.ui.isShortcut
 import io.github.cmdjulian.tippkurve.ui.shortcutPrefix
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private const val MAX_LINES = 6
 
 /** Writes a message. Enter sends it where people have a real keyboard. */
 @Composable
-internal fun ChatInput(draft: TextFieldState, isSending: Boolean, failure: String?, autoFocus: Boolean, onSend: () -> Unit) {
+internal fun ChatInput(draft: TextFieldState, isSending: Boolean, failure: String?, autoFocus: Boolean, onType: () -> Unit, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val scroll = LocalKeyboardScroll.current
@@ -68,6 +70,7 @@ internal fun ChatInput(draft: TextFieldState, isSending: Boolean, failure: Strin
     val focus = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (autoFocus) focus.requestFocus() }
+    LaunchedEffect(draft) { snapshotFlow { draft.text.toString() }.drop(1).collect { onType() } }
     DisposableEffect(scroll) { onDispose { scroll?.isTyping = false } }
 
     fun onKey(event: KeyEvent): Boolean {

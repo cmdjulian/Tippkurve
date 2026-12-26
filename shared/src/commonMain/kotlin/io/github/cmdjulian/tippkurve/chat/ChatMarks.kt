@@ -25,7 +25,7 @@ internal class ChatMarks(private val settings: Settings, private val key: String
     fun start(group: String, chats: List<String>) {
         val known = all()
         val name = "group/$group"
-        if (name in known) return
+        if (chats.isEmpty() || name in known) return
         save(known + (chats - known.keys).associateWith { ChatMark(0, -1) } + (name to ChatMark(0, 0)))
     }
 
@@ -70,15 +70,26 @@ internal class ChatReads(private val settings: Settings) {
         if (text.isBlank()) settings.remove(DRAFT_KEY + chat) else settings.putString(DRAFT_KEY + chat, text.take(MAX_DRAFT))
     }
 
+    /** The last message before one that may have arrived although sending failed. Null if [text] is not that message. */
+    fun unconfirmed(chat: String, text: String): Long? {
+        val (after, hash) = settings.getStringOrNull(SENT_KEY + chat)?.split(' ')?.takeIf { it.size == 2 } ?: return null
+        return after.toLongOrNull()?.takeIf { hash == "${text.hashCode()}" }
+    }
+
+    fun saveUnconfirmed(chat: String, text: String, after: Long) = settings.putString(SENT_KEY + chat, "$after ${text.hashCode()}")
+
+    fun removeUnconfirmed(chat: String) = settings.remove(SENT_KEY + chat)
+
     fun clear() {
         marks.clear()
         settings.remove(MUTED_KEY)
-        settings.keys.filter { it.startsWith(DRAFT_KEY) }.forEach(settings::remove)
+        settings.keys.filter { it.startsWith(DRAFT_KEY) || it.startsWith(SENT_KEY) }.forEach(settings::remove)
     }
 
     companion object {
         private const val MUTED_KEY = "chatsMuted"
         private const val DRAFT_KEY = "chatDraft/"
+        private const val SENT_KEY = "chatSent/"
 
         /** The settings of a desktop take no more. */
         private const val MAX_DRAFT = 8000

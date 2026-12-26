@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,9 +79,10 @@ internal fun ChatPage(context: PageContext, access: ChatAccess) {
     LaunchedEffect(state.sessionExpired) { if (state.sessionExpired) context.onSessionExpired() }
     LifecycleResumeEffect(viewModel) {
         viewModel.setReading(true)
+        // Messages that came while the app was in the background.
+        access.onRead()
         onPauseOrDispose { viewModel.setReading(false) }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveDrafts() }
     LaunchedEffect(state.open?.content?.lastMessage) { access.onRead() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {

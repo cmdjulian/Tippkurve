@@ -76,7 +76,14 @@ internal fun ChatThreadPanel(chat: OpenChat, viewModel: ChatViewModel, now: Inst
         if (content?.form != null) {
             // The words that were typed must never end up in another chat.
             key(chat.ref.query) {
-                ChatInput(viewModel.draft(chat.ref), chat.isSending, chat.failure, autoFocus = shortcutPrefix != null) { viewModel.send() }
+                ChatInput(
+                    draft = viewModel.draft(chat.ref),
+                    isSending = chat.isSending,
+                    failure = chat.failure,
+                    autoFocus = shortcutPrefix != null,
+                    onType = { viewModel.saveDraft(chat.ref) },
+                    onSend = { viewModel.send() },
+                )
             }
         } else if (content != null) {
             Text(

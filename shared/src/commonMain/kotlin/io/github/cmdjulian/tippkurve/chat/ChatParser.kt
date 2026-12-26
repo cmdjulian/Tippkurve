@@ -42,10 +42,11 @@ internal data class ChatContent(
 ) {
     val lastMessage: Long get() = lines.firstOrNull()?.id ?: 0
 
-    /** Keeps what was loaded before and no longer fits on the page of Kicktipp. */
+    /** Keeps what was loaded before and no longer fits on the page of Kicktipp, unless messages in between would be missing. */
     fun after(before: ChatContent?): ChatContent {
         val first = lines.lastOrNull()?.id ?: return this
-        return copy(lines = lines + before?.lines.orEmpty().filter { it.id < first })
+        if (before == null || !hasOlder || first > before.lastMessage) return this
+        return copy(lines = lines + before.lines.filter { it.id < first })
     }
 }
 
@@ -82,7 +83,7 @@ internal object ChatParser {
         return ChatContent(
             chatId = form?.hidden?.toMap()?.get("chatId")?.ifEmpty { null } ?: parameter(page.path, CHAT_LINK),
             title = title,
-            lines = lines.sortedByDescending(ChatLine::id),
+            lines = lines.distinctBy(ChatLine::id).sortedByDescending(ChatLine::id),
             // Kicktipp lets the admin write into its log, but nobody has a conversation there.
             form = form.takeIf { title != LOG_TITLE },
             mute = mute(document, page.path),
@@ -91,9 +92,12 @@ internal object ChatParser {
         )
     }
 
-    private fun mute(document: Document, path: String): MuteLink? =
-        document.selectFirst(".pagetitleSeitenmenue a[href*=stumm], .pagetitleSeitenmenue a[href*=lautschalten]")
-            ?.let { MuteLink(PageFormParser.resolve(it.attr("href"), path), it.text().trim()) }
+    private fun mute(document: Document, path: String): MuteLink? = document.select(".pagetitleSeitenmenue a[href]")
+        .map { MuteLink(PageFormParser.resolve(it.attr("href"), path), it.text().trim()) }
+        .find { isMutePage(it.path) }
+
+    /** Only looks at the page, because the name of a group may contain anything, and another link there empties the chat. */
+    fun isMutePage(path: String): Boolean = path.substringBefore('?').substringAfterLast('/').let { "stumm" in it || "lautschalten" in it }
 
     /** Chats that already exist are in the list, so this is only about members. */
     fun contacts(html: String): ChatContacts {
