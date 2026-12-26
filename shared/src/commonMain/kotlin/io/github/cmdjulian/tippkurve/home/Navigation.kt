@@ -91,6 +91,8 @@ internal val sideMenuWidth = 280.dp
 internal class MenuActions(
     val onSelectSeason: (Season?) -> Unit,
     val onChangeCommunity: () -> Unit,
+    val unread: Int,
+    val onOpenInbox: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenKeymap: () -> Unit,
     val onClose: () -> Unit,
@@ -195,7 +197,7 @@ private fun StandingLine(state: HomeState, showName: Boolean, onClick: () -> Uni
         modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClickLabel = "Tabelle öffnen", onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (showName) 12.dp else 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -211,7 +213,7 @@ private fun StandingLine(state: HomeState, showName: Boolean, onClick: () -> Uni
         }
         PositionMark(standing.position, colors.onSurface, ribbon = true)
         // On a phone the name of the group needs the room.
-        Text("${standing.totalPoints} ${if (showName) "Punkte" else "Pkt."}", Modifier.semantics { contentDescription = "${standing.totalPoints} Punkte" }, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Text("${standing.totalPoints}" + if (showName) " Punkte" else "", Modifier.semantics { contentDescription = "${standing.totalPoints} Punkte" }, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
     }
 }
 
@@ -222,6 +224,8 @@ internal fun TabsBar(
     wide: Boolean,
     onSelectSeason: (Season?) -> Unit,
     onChangeCommunity: () -> Unit,
+    unread: Int,
+    onOpenInbox: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRanking: () -> Unit,
     center: (@Composable () -> Unit)?,
@@ -232,10 +236,22 @@ internal fun TabsBar(
         end = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StandingLine(state, wide, onOpenRanking, Modifier.weight(1f, fill = false))
-                ActionIcon(AppIcon.Settings, "Einstellungen", onClick = onOpenSettings)
+                // The buttons are wider than their icons, and the name of the group needs the room.
+                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                    InboxButton(unread, onOpenInbox)
+                    ActionIcon(AppIcon.Settings, "Einstellungen", onClick = onOpenSettings)
+                }
             }
         },
     )
+}
+
+/** A bell with the number of new messages. */
+@Composable
+internal fun InboxButton(unread: Int, onClick: () -> Unit) {
+    BadgedBox(badge = { if (unread > 0) CountBadge(unread, Modifier.offset(x = (-14).dp, y = 10.dp)) }) {
+        ActionIcon(AppIcon.Bell, "Benachrichtigungen", onClick = onClick)
+    }
 }
 
 /** The name of the group, which opens its seasons and leads to the other groups. Without seasons it does so directly. */
@@ -419,6 +435,7 @@ private fun MenuTitle(state: HomeState, actions: MenuActions) {
 @Composable
 private fun ActionList(actions: MenuActions) {
     Column {
+        ActionRow(AppIcon.Bell, "Benachrichtigungen", key = "I", count = actions.unread, onClick = actions.onOpenInbox)
         ActionRow(AppIcon.Settings, "Einstellungen", key = ",", onClick = actions.onOpenSettings)
         if (shortcutPrefix != null) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -430,7 +447,7 @@ private fun ActionList(actions: MenuActions) {
 }
 
 @Composable
-private fun ActionRow(icon: AppIcon, title: String, key: String? = null, onClick: () -> Unit) {
+private fun ActionRow(icon: AppIcon, title: String, key: String? = null, count: Int = 0, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 9.dp),
@@ -439,6 +456,7 @@ private fun ActionRow(icon: AppIcon, title: String, key: String? = null, onClick
     ) {
         AppIconImage(icon, color, size = 20.dp)
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = color)
+        if (count > 0) CountBadge(count)
         if (key != null) Shortcut(key, color)
     }
 }

@@ -10,6 +10,7 @@ import io.github.cmdjulian.tippkurve.kicktipp.Score
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 
@@ -88,6 +89,30 @@ class RemindersTest {
         reminders.update(group, listOf(matchday(Score(1, 1))), emptyList())
         assertEquals(setOf("andere"), delivery.planned.map { it.community }.toSet())
         assertEquals(Instant.parse("2027-01-07T12:00:00Z"), delivery.nextCheck)
+    }
+
+    @Test
+    fun remembersWhatWasShown() = runTest {
+        reminders.enable(true)
+        repository.tips = mapOf(group to matchday(null))
+        reminders.check()
+        assertEquals(emptyList(), reminders.log.entries)
+        now = Instant.parse("2027-01-07T19:31:00Z")
+        reminders.check()
+        assertEquals(listOf("2027-01-07T19:30:00Z"), reminders.log.entries.map { it.at.toString() })
+    }
+
+    @Test
+    fun remembersWhatTheSystemHasShownByItself() = runTest {
+        delivery.checkAhead = 3.hours
+        reminders.enable(true)
+        repository.tips = mapOf(group to matchday(null))
+        reminders.check()
+        now = Instant.parse("2027-01-07T20:00:00Z")
+        // The user has tipped after the reminder.
+        reminders.update(group, listOf(matchday(Score(1, 0))), emptyList())
+        reminders.check()
+        assertEquals(listOf("Dir fehlt noch 1 Tipp"), reminders.log.entries.map { it.title })
     }
 
     @Test

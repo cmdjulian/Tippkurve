@@ -22,7 +22,7 @@ internal class FakeDelivery : ReminderDelivery {
     var nextCheck: Instant? = null
     val shown = mutableListOf<Reminder>()
     override val isAvailable = true
-    override val checkAhead = Duration.ZERO
+    override var checkAhead = Duration.ZERO
 
     override fun schedule(reminders: List<Reminder>, nextCheck: Instant?) {
         planned = reminders

@@ -56,8 +56,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
-import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
 import io.github.cmdjulian.tippkurve.autostart
+import io.github.cmdjulian.tippkurve.inbox.InboxSheet
+import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
 import io.github.cmdjulian.tippkurve.reminder.rememberReminderPermission
 import io.github.cmdjulian.tippkurve.save.OpenSaves
 import io.github.cmdjulian.tippkurve.ui.ActionIcon
@@ -140,6 +141,7 @@ internal fun HomeScreen(
             OpenSaves.finish() // Afterwards there is no session to save with.
             viewModel.reminders.clear()
             viewModel.chatNews.clear()
+            viewModel.inbox.clear()
             onLogout()
         }
     }
@@ -168,6 +170,31 @@ internal fun HomeScreen(
     val askForChats = rememberReminderPermission(::switchChats)
     LaunchedEffect(chatsOn) { if (chatsOn) chatNews.run() }
     val autostart = remember { autostart() }
+
+    val inbox by viewModel.inbox.state.collectAsStateWithLifecycle()
+    var inboxOpen by rememberSaveable { mutableStateOf(false) }
+    // After everything else, because Kicktipp only answers one request at a time.
+    val mayLoadInbox = state.seasonOverview != null || state.seasonFailed || (state.community == null && !state.loading)
+    LaunchedEffect(mayLoadInbox, state.refreshing) {
+        while (mayLoadInbox && !state.refreshing) {
+            viewModel.inbox.load()
+            delay(INBOX_REFRESH_MINUTES.minutes)
+        }
+    }
+    if (inboxOpen) {
+        InboxSheet(
+            inbox,
+            onOpen = { entry ->
+                inboxOpen = false
+                state.communities.find { it.slug == entry.community && it != state.community }?.let(viewModel::selectCommunity)
+                open(if (entry.topic?.toIntOrNull() == null) HomeTab.Bonus else HomeTab.Tips, byLink = true)
+                entry.topic?.toIntOrNull()?.takeIf { state.community?.slug == entry.community && state.season == null }?.let(viewModel::selectMatchday)
+            },
+            onDismiss = { inboxOpen = false },
+        )
+        // Also what arrives while the list is open.
+        LaunchedEffect(inbox.entries) { viewModel.inbox.markSeen() }
+    }
 
     val scroll = remember { KeyboardScroll() }
     val menuFocus = remember { FocusRequester() }
@@ -251,6 +278,11 @@ internal fun HomeScreen(
                     settingsOpen = true
                 }
 
+                event.isShortcut && event.key == Key.I -> {
+                    menuOpen = false
+                    inboxOpen = true
+                }
+
                 event.isShortcut && event.key == Key.G && overview != null -> {
                     menuOpen = false
                     pickerOpen = true
@@ -284,6 +316,8 @@ internal fun HomeScreen(
                 val actions = MenuActions(
                     onSelectSeason = { closing { if (it != state.season) viewModel.selectSeason(it) }() },
                     onChangeCommunity = closing { viewModel.selectCommunity(null) },
+                    unread = inbox.unread,
+                    onOpenInbox = closing { inboxOpen = true },
                     onOpenSettings = closing { settingsOpen = true },
                     onOpenKeymap = closing { keymapOpen = true },
                     onClose = { if (layout == NavLayout.Sidebar) onShowSidebar(false) else menuOpen = false },
@@ -305,13 +339,15 @@ internal fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         when {
-                            !isOpen -> PickerHeader(logout)
+                            !isOpen -> PickerHeader(inbox.unread, { inboxOpen = true }, logout)
 
                             layout == NavLayout.Tabs -> TabsBar(
                                 state = state,
                                 wide = wide,
                                 onSelectSeason = viewModel::selectSeason,
                                 onChangeCommunity = { viewModel.selectCommunity(null) },
+                                unread = inbox.unread,
+                                onOpenInbox = { inboxOpen = true },
                                 onOpenSettings = { settingsOpen = true },
                                 onOpenRanking = { open(HomeTab.Ranking, byLink = true) },
                                 center = switcher.takeIf { wide },
@@ -320,7 +356,7 @@ internal fun HomeScreen(
                             else -> MenuBar(
                                 state = state,
                                 tab = tab,
-                                count = counts.values.sum(),
+                                count = counts.values.sum() + inbox.unread,
                                 wide = wide,
                                 menuButton = if (showSidebar) {
                                     null
@@ -433,9 +469,10 @@ private fun MatchdayContent(state: HomeState, tab: HomeTab, dueTips: MissingTips
 
 /** Above the choice of a group. */
 @Composable
-private fun PickerHeader(onLogout: () -> Unit) {
+private fun PickerHeader(unread: Int, onOpenInbox: () -> Unit, onLogout: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Tippkurve", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        InboxButton(unread, onOpenInbox)
         ThemeButton()
         ActionIcon(AppIcon.Logout, "Abmelden", onClick = onLogout)
     }
@@ -458,6 +495,7 @@ private fun SlowLoadingBar(loading: Boolean) {
     }
 }
 
+private const val INBOX_REFRESH_MINUTES = 10
 private const val SLOW_MILLIS = 800L
 private const val MAX_HISTORY = 20
 private const val PULL_COOLDOWN_MILLIS = 1500L

@@ -24,6 +24,8 @@ internal class Reminders(
     private val delivery: ReminderDelivery = reminderDelivery(),
     private val now: () -> Instant = Clock.System::now,
 ) {
+    val log = ReminderLog(settings)
+
     val isAvailable: Boolean get() = delivery.isAvailable
 
     /** Null until the user was asked. */
@@ -47,7 +49,8 @@ internal class Reminders(
     /** Uses what the app has loaded anyway, so that new tips count right away. */
     fun update(community: Community, upcoming: List<OwnTips>, bonus: List<BonusTip>) {
         if (isEnabled != true) return
-        val others = planned.filter { it.community != community.slug }
+        logShown()
+        val others = planned.filter { it.community != community.slug && !(delivery.showsPlanned && it.at <= now()) }
         // Until the first check the other groups are unknown.
         val check = nextCheck
         plan(others + remindersFor(community, upcoming, bonus, now()), latestCheck = check)
@@ -64,6 +67,7 @@ internal class Reminders(
     /** Looks at all groups again, shows what is due, and plans the rest. */
     suspend fun check() {
         if (isEnabled != true) return
+        logShown()
         val current = now()
         val before = planned
         val from = before.minOfOrNull(Reminder::at)?.coerceAtMost(current) ?: current
@@ -73,8 +77,17 @@ internal class Reminders(
         if (isEnabled != true) return
         reminders.filter { it.at <= current && it.deadline > current }
             .groupBy(Reminder::key).values
-            .forEach { same -> delivery.show(same.maxBy(Reminder::at)) }
+            .map { same -> same.maxBy(Reminder::at) }
+            .forEach { reminder ->
+                delivery.show(reminder)
+                if (!delivery.showsPlanned) log.add(listOf(reminder))
+            }
         plan(reminders.filter { it.at > current }, latestCheck = current + 1.days)
+    }
+
+    /** What the system has shown by itself since the last time. */
+    private fun logShown() {
+        if (delivery.showsPlanned) log.add(planned.filter { it.at <= now() })
     }
 
     private suspend fun loadAll(from: Instant): List<Reminder>? = try {

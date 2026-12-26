@@ -257,15 +257,25 @@ internal object KicktippParser {
         )
     }
 
-    /** Like in every messenger, the user's own messages are on the right. */
-    fun chatMessages(html: String): List<ChatMessage> = Ksoup.parse(html).select("[data-nachrichtid]").mapNotNull { message ->
-        ChatMessage(
-            id = message.attr("data-nachrichtid").toLongOrNull() ?: return@mapNotNull null,
-            sender = message.selectFirst(".absender")?.text()?.trim().orEmpty(),
-            text = message.selectFirst("pre")?.text()?.trim().orEmpty(),
-            isOwn = message.hasClass("right"),
-        )
+    /** Like in every messenger, the user's own messages are on the right, and the date is above all messages of a day. */
+    fun chatMessages(html: String): List<ChatMessage> {
+        var date = ""
+        return Ksoup.parse(html).select(".daterow, [data-nachrichtid]").mapNotNull { row ->
+            if (row.hasClass("daterow")) {
+                date = datePattern.find(row.text())?.let { "${it.groupValues[1]}${it.groupValues[2]}" }.orEmpty()
+                return@mapNotNull null
+            }
+            ChatMessage(
+                id = row.attr("data-nachrichtid").toLongOrNull() ?: return@mapNotNull null,
+                sender = row.selectFirst(".absender")?.text()?.trim().orEmpty(),
+                text = row.selectFirst("pre")?.wholeText()?.trim().orEmpty(),
+                isOwn = row.hasClass("right"),
+                time = if (date.isEmpty()) "" else "$date ${row.selectFirst(".time")?.text()?.trim().orEmpty()}",
+            )
+        }
     }
+
+    private val datePattern = Regex("""(\d{2}\.\d{2}\.)\d{2}(\d{2})""")
 
     /** The rules page spells this rule out. With different values it is unclear which one applies to a question. */
     fun bonusPointsPerAnswer(html: String): Int? =

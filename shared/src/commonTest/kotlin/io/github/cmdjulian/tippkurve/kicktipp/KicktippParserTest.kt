@@ -196,9 +196,9 @@ class KicktippParserTest {
             listOf(Chat("7", "Logbuch", "30.08.2026", "Neue Regel…"), Chat("8", "Forum", "", "Keine Nachrichten vorhanden.")),
             KicktippParser.chats(list),
         )
-        val chat = """<div data-nachrichtid="12" class="nachrichtrow left"><div class="absender absender51">Ben</div><div class="time">14:21</div><div class="text"><pre>Hallo</pre></div></div>
-            <div data-nachrichtid="11" class="nachrichtrow right"><div class="absender">Anna</div><div class="text"><pre>Hi</pre></div></div>"""
-        assertEquals(listOf(ChatMessage(12, "Ben", "Hallo", isOwn = false), ChatMessage(11, "Anna", "Hi", isOwn = true)), KicktippParser.chatMessages(chat))
+        val chat = """<div class="daterow"><div class="tagbox">30.08.2026</div></div><div data-nachrichtid="12" class="nachrichtrow left"><div class="absender absender51">Ben</div><div class="time">14:21</div><div class="text"><pre>Hallo</pre></div></div>
+            <div data-nachrichtid="11" class="nachrichtrow right"><div class="absender">Anna</div><div class="time">09:05</div><div class="text"><pre>Hi</pre></div></div>"""
+        assertEquals(listOf(ChatMessage(12, "Ben", "Hallo", isOwn = false, time = "30.08.26 14:21"), ChatMessage(11, "Anna", "Hi", isOwn = true, time = "30.08.26 09:05")), KicktippParser.chatMessages(chat))
     }
 
     private companion object {

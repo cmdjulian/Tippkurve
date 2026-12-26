@@ -15,6 +15,9 @@ internal interface ReminderDelivery {
      */
     val checkAhead: Duration
 
+    /** True if the system shows planned reminders by itself, so that the app only learns about it afterwards. */
+    val showsPlanned: Boolean get() = checkAhead > Duration.ZERO
+
     /** Replaces everything that was planned before. The app should get to run at [nextCheck] if that is possible. */
     fun schedule(reminders: List<Reminder>, nextCheck: Instant?)
 

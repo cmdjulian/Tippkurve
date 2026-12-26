@@ -9,6 +9,7 @@ import io.github.cmdjulian.tippkurve.bonus.bonusTrend
 import io.github.cmdjulian.tippkurve.duel.DuelLoader
 import io.github.cmdjulian.tippkurve.duel.DuelTips
 import io.github.cmdjulian.tippkurve.duel.FormLoader
+import io.github.cmdjulian.tippkurve.inbox.Inbox
 import io.github.cmdjulian.tippkurve.kicktipp.BonusTip
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippException
@@ -175,6 +176,7 @@ internal class HomeViewModel(
     private val bonusDates = BonusDates(settings)
     val reminders = Reminders(settings, repository)
     val chatNews = ChatNews(settings, repository)
+    val inbox = Inbox(settings, repository, reminders.log)
 
     private data class TipGroup(val community: Community, val matchday: Int)
 
