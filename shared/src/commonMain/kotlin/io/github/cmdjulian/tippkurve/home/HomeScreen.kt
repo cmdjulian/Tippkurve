@@ -109,8 +109,10 @@ internal fun HomeScreen(
     // A link from another page, unlike the menu, shows an arrow back to it.
     var cameByLink by rememberSaveable { mutableStateOf(false) }
 
+    val hooks = remember { PageHooks() }
+
     fun open(target: HomeTab, byLink: Boolean = false) {
-        if (target == selectedTab) return
+        if (target == selectedTab || hooks.onLeave { open(target, byLink) }) return
         history = (history + selectedTab).takeLast(MAX_HISTORY)
         selectedTab = target
         cameByLink = byLink
@@ -263,6 +265,7 @@ internal fun HomeScreen(
 
         fun onKey(event: KeyEvent): Boolean {
             if (!isOpen && pickerKeys.onKey(event)) return true
+            if (isOpen && !showMenu && hooks.onKey(event)) return true
             val overview = state.overview?.takeIf { tab == HomeTab.Tips || tab == HomeTab.Ranking }
             val chosenTab = event.digitIndex?.let(tabs::getOrNull)
             when {
@@ -404,7 +407,7 @@ internal fun HomeScreen(
                                 lastSlug = lastSlug,
                                 pickerKeys = pickerKeys,
                                 viewModel = viewModel,
-                                context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired) },
+                                context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired, hooks) },
                                 onOpenMatchday = {
                                     open(HomeTab.Tips, byLink = true)
                                     viewModel.selectMatchday(it)
