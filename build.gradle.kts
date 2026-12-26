@@ -54,11 +54,10 @@ sonar {
         property("sonar.projectVersion", providers.gradleProperty("appVersion").get())
         property("sonar.sourceEncoding", "UTF-8")
         property("sonar.qualitygate.wait", true)
-        // As in kirc: no checksums and lock files for dependencies. They differ between the systems that build the app,
-        // and all versions are fixed in libs.versions.toml.
-        property("sonar.issue.ignore.multicriteria", "verification,lock")
-        property("sonar.issue.ignore.multicriteria.verification.ruleKey", "kotlin:S6474")
-        property("sonar.issue.ignore.multicriteria.verification.resourceKey", "**/*")
+        // As in kirc: no lock file and no checksums for dependencies. They differ between the systems that build the app, and
+        // all versions are fixed in libs.versions.toml. The checksums (kotlin:S6474) concern the project instead of a file,
+        // so that finding can only be accepted on the website.
+        property("sonar.issue.ignore.multicriteria", "lock")
         property("sonar.issue.ignore.multicriteria.lock.ruleKey", "text:S8569")
         property("sonar.issue.ignore.multicriteria.lock.resourceKey", "**/*")
         // Unit tests reach the logic, but neither what a screen looks like nor what only a real device offers.

@@ -19,14 +19,35 @@ screenshot() {
   esac
 }
 
+# Waits until the app has drawn its window, because a black screen would count as running otherwise.
+wait_for_window() {
+  for _ in {1..60}; do
+    screenshot "$1"
+    if xwininfo -root -tree | grep -q '"Tippkurve"' && (( $(identify -format %k "screenshots/$1.png") > 50 )); then
+      # The first frame does not have to be the last one.
+      sleep 5
+      screenshot "$1"
+      return
+    fi
+    sleep 1
+  done
+  cat "screenshots/$1.log"
+  echo "::error::$1 has not drawn a window within a minute"
+  exit 1
+}
+
 # start <name> <command...>
 start() {
   local name="$1"
   shift
   "$@" > "screenshots/$name.log" 2>&1 &
   local pid=$!
-  sleep 25
-  screenshot "$name" || echo "::warning::No screenshot of $name"
+  if [[ "$RUNNER_OS" == Linux ]]; then
+    wait_for_window "$name"
+  else
+    sleep 25
+    screenshot "$name" || echo "::warning::No screenshot of $name"
+  fi
   cat "screenshots/$name.log"
   if ! kill -0 "$pid" 2> /dev/null; then
     echo "::error::$name did not keep running"
@@ -54,9 +75,13 @@ case "$RUNNER_OS" in
     start msi "$app"
     ;;
   Linux)
-    Xvfb :99 -screen 0 1440x900x24 &
-    export DISPLAY=:99
-    sleep 2
+    if [[ -z "${TIPPKURVE_SESSION:-}" ]]; then
+      Xvfb :99 -screen 0 1440x900x24 &
+      sleep 2
+      # Services of the session need to know the display. Those of the runner do not, and let the app wait for them.
+      DISPLAY=:99 TIPPKURVE_SESSION=1 dbus-run-session -- "$0"
+      exit
+    fi
     sudo apt-get install -y ./dist/*.deb
     start deb /opt/tippkurve/bin/Tippkurve
     chmod +x dist/*.AppImage
