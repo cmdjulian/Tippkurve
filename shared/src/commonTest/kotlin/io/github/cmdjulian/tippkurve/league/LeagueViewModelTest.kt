@@ -2,19 +2,17 @@ package io.github.cmdjulian.tippkurve.league
 
 import androidx.lifecycle.viewModelScope
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -22,11 +20,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-/** Unlike the unconfined ones, it can also be asked to dispatch, which happens if work ends on another thread. */
-private object InPlace : CoroutineDispatcher() {
-    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LeagueViewModelTest {
@@ -50,18 +43,21 @@ class LeagueViewModelTest {
 
     private suspend fun until(condition: (LeagueState) -> Boolean) = viewModel.state.first(condition)
 
+    /** A single thread like in the app, which the view model relies on. */
+    private val dispatcher = StandardTestDispatcher()
+
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(InPlace)
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
     @AfterTest
-    fun tearDown(): Unit = runTest {
+    fun tearDown(): Unit = runTest(dispatcher) {
         // Nothing may still run while another test changes the main dispatcher.
         listOf(viewModel, archiveViewModel).forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
         Dispatchers.resetMain()
     }
 
     @Test
-    fun startsWithTheCurrentMatchdayAndKeepsWhatIsLoaded(): Unit = runTest {
+    fun startsWithTheCurrentMatchdayAndKeepsWhatIsLoaded(): Unit = runTest(dispatcher) {
         viewModel.step(1) // Nothing is known yet.
         viewModel.show(0)
         until { it.day != null }
@@ -85,7 +81,7 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun loadsAgainAfterARefresh(): Unit = runTest {
+    fun loadsAgainAfterARefresh(): Unit = runTest(dispatcher) {
         viewModel.show(0)
         until { it.day != null }
         pages.pages["/runde/tippspielplan"] = matchdayPage(3, isFinished = false)
@@ -100,7 +96,7 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun showsErrorsUntilARetry(): Unit = runTest {
+    fun showsErrorsUntilARetry(): Unit = runTest(dispatcher) {
         viewModel.show(0)
         until { it.day != null }
         val page = pages.pages.remove(third)
@@ -123,7 +119,7 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun switchesBetweenTables(): Unit = runTest {
+    fun switchesBetweenTables(): Unit = runTest(dispatcher) {
         viewModel.select(LeagueSection.Table)
         until { it.table != null }
         viewModel.selectTable(state.options.first()) // Already open.
@@ -143,7 +139,7 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun explainsRules(): Unit = runTest {
+    fun explainsRules(): Unit = runTest(dispatcher) {
         viewModel.select(LeagueSection.Rules)
         until { it.rules != null }
         assertTrue(state.hasContent(LeagueSection.Rules))
@@ -160,7 +156,7 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun leavesABrokenMatchdayAfterARefresh(): Unit = runTest {
+    fun leavesABrokenMatchdayAfterARefresh(): Unit = runTest(dispatcher) {
         viewModel.show(0)
         until { it.day != null }
         pages.pages.remove(third)
@@ -175,11 +171,11 @@ class LeagueViewModelTest {
     }
 
     @Test
-    fun ignoresWhatACancelledLoadReports(): Unit = runTest {
+    fun ignoresWhatACancelledLoadReports(): Unit = runTest(dispatcher) {
         archiveViewModel.show(0)
         archiveViewModel.state.first { it.day != null }
         archive.closing = HttpStatusCode.ServiceUnavailable
-        archive.onClose = { archiveViewModel.selectMatchday(2) } // The user goes back while the archive is being closed.
+        archive.onClose = { withContext(Dispatchers.Main) { archiveViewModel.selectMatchday(2) } } // The user goes back while the archive is being closed.
         archiveViewModel.selectMatchday(3)
         archive.closed.await()
         archiveViewModel.state.first { it.matchday == 2 }

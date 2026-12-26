@@ -18,7 +18,7 @@ internal class FakePages(vararg pages: Pair<String, String>) {
 
     /** What closing an archived season answers. */
     var closing = HttpStatusCode.OK
-    var onClose: () -> Unit = {}
+    var onClose: suspend () -> Unit = {}
     val closed = CompletableDeferred<Unit>()
 
     val http = KicktippHttp(
