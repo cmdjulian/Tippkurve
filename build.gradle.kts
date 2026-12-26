@@ -44,7 +44,7 @@ allprojects {
     registerKtlint("ktlintFormat", format = true)
 }
 
-// SonarQube Cloud, like in kirc (CI: ./gradlew sonar after koverXmlReport, SONAR_TOKEN from the environment). Waiting for
+// SonarQube Cloud, like in kirc (CI: ./gradlew sonar after koverXmlReport, SONAR_TOKEN from the environment, which GitHub gets for every run). Waiting for
 // the quality gate makes the build fail when the gate does.
 sonar {
     properties {
