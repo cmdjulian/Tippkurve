@@ -20,8 +20,8 @@ data class OwnTip(
     val isOpen: Boolean get() = editable && tip == null
 }
 
-/** [title] is the heading of the tip form, which contains the user's name. */
-data class OwnTips(val matchday: Int, val tips: List<OwnTip>, val title: String = "")
+/** [title] is the heading of the tip form, which contains the user's name. [isAdmin] is true for whoever manages the group. */
+data class OwnTips(val matchday: Int, val tips: List<OwnTip>, val title: String = "", val isAdmin: Boolean = false)
 
 /** The form as a browser would send it. It must keep fields that the app does not know. */
 data class TipForm(val action: String, val matchday: Int, val fields: List<Pair<String, String>>)

@@ -9,6 +9,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.formUrlEncode
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.coroutines.NonCancellable
@@ -26,7 +27,10 @@ internal expect object SessionCookies {
 }
 
 internal class KicktippHttp(private val client: HttpClient = createHttpClient(), private val sessionHeader: suspend () -> String = SessionCookies::header) {
-    suspend fun page(path: String): String = mutex.withLock { load(path) }
+    suspend fun page(path: String): String = open(path).html
+
+    /** The same, and also tells where Kicktipp led to. */
+    suspend fun open(path: String): KicktippPage = mutex.withLock { load(path) }
 
     /**
      * Loads a page of an archived season. Kicktipp then keeps showing that season for the rest of the session,
@@ -34,16 +38,25 @@ internal class KicktippHttp(private val client: HttpClient = createHttpClient(),
      */
     suspend fun archivePage(community: String, path: String): String = mutex.withLock {
         try {
-            load(path)
+            load(path).html
         } finally {
             withContext(NonCancellable) { load("/$community/gesamtuebersicht?archivClose=true") }
         }
     }
 
     /** Sends a form and returns the page that Kicktipp shows afterwards. */
-    suspend fun submit(path: String, fields: List<Pair<String, String>>): String = mutex.withLock { load(path, fields) }
+    suspend fun submit(path: String, fields: List<Pair<String, String>>): String = mutex.withLock { load(path, fields).html }
 
-    private suspend fun load(path: String, form: List<Pair<String, String>>? = null): String {
+    /** Sends [form] with [fields], see [PageForm.filledIn], and returns where Kicktipp led to. */
+    suspend fun send(form: PageForm, fields: List<Pair<String, String>>): KicktippPage {
+        // Never anywhere else, because the session goes with it.
+        if (!form.action.startsWith("/") || form.action.startsWith("//")) throw KicktippException.UnexpectedPage()
+        if (form.isPost) return mutex.withLock { load(form.action, fields) }
+        val query = parameters { fields.forEach { (name, value) -> append(name, value) } }.formUrlEncode()
+        return open(form.action.substringBefore('?') + "?" + query)
+    }
+
+    private suspend fun load(path: String, form: List<Pair<String, String>>? = null): KicktippPage {
         var url = KICKTIPP_URL + path
         var fields = form
         repeat(MAX_REDIRECTS) {
@@ -61,7 +74,7 @@ internal class KicktippHttp(private val client: HttpClient = createHttpClient(),
             response.headers.getAll(HttpHeaders.SetCookie)?.let { SessionCookies.store(it) }
             if (response.status.value !in 300..399) {
                 if (!response.status.isSuccess()) throw KicktippException.Unavailable(response.status.value)
-                return response.bodyAsText()
+                return KicktippPage(url.removePrefix(KICKTIPP_URL), response.bodyAsText())
             }
             val target = response.headers[HttpHeaders.Location].orEmpty()
             if ("/profil/login" in target) throw KicktippException.NotLoggedIn()

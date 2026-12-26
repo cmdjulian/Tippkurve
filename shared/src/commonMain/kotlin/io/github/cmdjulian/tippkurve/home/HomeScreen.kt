@@ -55,10 +55,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
+import io.github.cmdjulian.tippkurve.admin.AdminPage
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.autostart
+import io.github.cmdjulian.tippkurve.chat.ChatPage
+import io.github.cmdjulian.tippkurve.groups.GroupsSheet
 import io.github.cmdjulian.tippkurve.inbox.InboxSheet
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
+import io.github.cmdjulian.tippkurve.league.LeaguePage
 import io.github.cmdjulian.tippkurve.reminder.rememberReminderPermission
 import io.github.cmdjulian.tippkurve.save.OpenSaves
 import io.github.cmdjulian.tippkurve.ui.ActionIcon
@@ -91,8 +95,15 @@ internal fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Tips) }
-    val tabs = HomeTab.entries
-    val tab = selectedTab
+    val tabs = state.tabs
+    // A page can disappear, for example with another season.
+    val tab = if (selectedTab in tabs || state.ownTips == null) selectedTab else HomeTab.Tips
+    var refreshes by rememberSaveable { mutableStateOf(0) }
+    val refresh = {
+        refreshes++
+        viewModel.refresh()
+    }
+    var groupsOpen by rememberSaveable { mutableStateOf(false) }
     // Where the user came from, for the way back.
     var history by rememberSaveable { mutableStateOf(emptyList<HomeTab>()) }
     // A link from another page, unlike the menu, shows an arrow back to it.
@@ -206,6 +217,7 @@ internal fun HomeScreen(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var choosingName by rememberSaveable { mutableStateOf(false) }
     var nameDeclined by rememberSaveable(state.community?.slug) { mutableStateOf(false) }
+    if (groupsOpen) GroupsSheet(onJoined = { groupsOpen = false }, onSessionExpired, onDismiss = { groupsOpen = false })
     if (settingsOpen) {
         SettingsDialog(
             state = state,
@@ -258,7 +270,7 @@ internal fun HomeScreen(
 
                 event.key == Key.Escape && history.isNotEmpty() -> goBack()
 
-                event.key == Key.F5 || (event.isShortcut && event.key == Key.R) -> viewModel.refresh()
+                event.key == Key.F5 || (event.isShortcut && event.key == Key.R) -> refresh()
 
                 event.isShortcut && event.key == Key.S -> viewModel.saveNow()
 
@@ -281,6 +293,11 @@ internal fun HomeScreen(
                 event.isShortcut && event.key == Key.I -> {
                     menuOpen = false
                     inboxOpen = true
+                }
+
+                event.isShortcut && event.key == Key.N -> {
+                    menuOpen = false
+                    groupsOpen = true
                 }
 
                 event.isShortcut && event.key == Key.G && overview != null -> {
@@ -339,7 +356,7 @@ internal fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         when {
-                            !isOpen -> PickerHeader(inbox.unread, { inboxOpen = true }, logout)
+                            !isOpen -> PickerHeader(inbox.unread, { groupsOpen = true }, { inboxOpen = true }, logout)
 
                             layout == NavLayout.Tabs -> TabsBar(
                                 state = state,
@@ -375,7 +392,7 @@ internal fun HomeScreen(
                         state.season?.takeIf { layout == NavLayout.Tabs }?.let { ArchiveNotice(it) { viewModel.selectSeason(null) } }
                         PullToRefreshBox(
                             isRefreshing = state.refreshing,
-                            onRefresh = viewModel::refresh,
+                            onRefresh = refresh,
                             enabled = pullEnabled,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                         ) {
@@ -387,6 +404,7 @@ internal fun HomeScreen(
                                 lastSlug = lastSlug,
                                 pickerKeys = pickerKeys,
                                 viewModel = viewModel,
+                                context = state.community?.let { PageContext(it, state.season, refreshes, onSessionExpired) },
                                 onOpenMatchday = {
                                     open(HomeTab.Tips, byLink = true)
                                     viewModel.selectMatchday(it)
@@ -394,7 +412,7 @@ internal fun HomeScreen(
                             )
                             SlowLoadingBar(state.loading && !state.refreshing)
                         }
-                        if (hasBottomTabs) BottomTabs(tab, counts, bottomInset) { open(it) }
+                        if (hasBottomTabs) BottomTabs(tabs, tab, counts, bottomInset) { open(it) }
                     }
                 }
                 SideMenu(showMenu, onClose = { menuOpen = false }) {
@@ -416,14 +434,27 @@ private fun HomeContent(
     lastSlug: String?,
     pickerKeys: PickerKeys,
     viewModel: HomeViewModel,
+    /** Null while no group is open. */
+    context: PageContext?,
     onOpenMatchday: (Int) -> Unit,
 ) {
     val overview = state.overview
     when {
+        // These load on their own, so they work even if the tips do not.
+        context != null && tab == HomeTab.League -> LeaguePage(context)
+
+        context != null && tab == HomeTab.Chats -> ChatPage(context)
+
+        context != null && tab == HomeTab.Admin -> AdminPage(context)
+
         state.error != null -> Message(state.error, action = "Erneut versuchen", viewModel::refresh)
+
         state.community == null -> CommunityPicker(state, lastSlug, pickerKeys, viewModel::selectCommunity)
+
         tab == HomeTab.Bonus -> BonusTab(state, viewModel)
+
         tab == HomeTab.Analytics -> AnalyticsTab(state, viewModel::overviewOf, onOpenMatchday)
+
         overview != null -> MatchdayPager(state, viewModel::selectMatchday) { MatchdayContent(it, tab, dueTips, sidePane, viewModel) }
     }
 }
@@ -465,9 +496,10 @@ private fun MatchdayContent(state: HomeState, tab: HomeTab, dueTips: MissingTips
 
 /** Above the choice of a group. */
 @Composable
-private fun PickerHeader(unread: Int, onOpenInbox: () -> Unit, onLogout: () -> Unit) {
+private fun PickerHeader(unread: Int, onAddGroup: () -> Unit, onOpenInbox: () -> Unit, onLogout: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Tippkurve", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        ActionIcon(AppIcon.Add, "Runde gründen oder beitreten", key = "N", onClick = onAddGroup)
         InboxButton(unread, onOpenInbox)
         ThemeButton()
         ActionIcon(AppIcon.Logout, "Abmelden", onClick = onLogout)

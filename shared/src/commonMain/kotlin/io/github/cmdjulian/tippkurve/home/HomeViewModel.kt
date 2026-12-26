@@ -129,6 +129,7 @@ internal data class HomeState(
             (days.find { day -> day.tips.any(OwnTip::editable) } ?: days.firstOrNull())?.matchday
         }
     val matchdayNames: MatchdayNames get() = MatchdayNames(overview?.matchdayNames.orEmpty())
+    val isAdmin: Boolean get() = ownTips?.isAdmin == true
     val openBonusTips: Int? get() = bonus?.count { it.isOpen }
 
     /** By question id, only for questions the current league table can answer. */

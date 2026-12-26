@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -83,7 +84,24 @@ internal enum class HomeTab(val title: String, val icon: AppIcon) {
     Bonus("Bonus", AppIcon.Star),
     Ranking("Tabelle", AppIcon.Ranking),
     Analytics("Analytics", AppIcon.Chart),
+    League("Liga", AppIcon.Fixtures),
+    Chats("Chats", AppIcon.Chat),
+    Admin("Spielleiter", AppIcon.Shield),
+    ;
+
+    /** A phone only has room for these at the bottom. The others are behind one more button. */
+    val isMain: Boolean get() = this <= Analytics
 }
+
+/** The pages of the open group. An archived season can neither be managed nor has it chats of its own. */
+internal val HomeState.tabs: List<HomeTab>
+    get() = HomeTab.entries.filter {
+        when (it) {
+            HomeTab.Admin -> season == null && isAdmin
+            HomeTab.Chats -> season == null
+            else -> true
+        }
+    }
 
 internal val sideMenuWidth = 280.dp
 
@@ -306,30 +324,54 @@ private fun CommunityTitle(state: HomeState, onSelectSeason: (Season?) -> Unit, 
 
 /** The pages of [NavLayout.Tabs]. */
 @Composable
-internal fun BottomTabs(selected: HomeTab, counts: Map<HomeTab, Int>, bottomInset: Dp, onSelect: (HomeTab) -> Unit) {
+internal fun BottomTabs(tabs: List<HomeTab>, selected: HomeTab, counts: Map<HomeTab, Int>, bottomInset: Dp, onSelect: (HomeTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     HorizontalDivider(color = MaterialTheme.extraColors.cardBorder)
     // One block in the color of the page down to the edge of the screen, behind the bar of the system.
     NavigationBar(containerColor = colors.background, windowInsets = WindowInsets(bottom = bottomInset)) {
-        HomeTab.entries.forEach { tab ->
-            val count = counts[tab] ?: 0
-            NavigationBarItem(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                icon = {
-                    BadgedBox(badge = { if (count > 0) CountBadge(count) }) {
-                        AppIconImage(tab.icon, if (tab == selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+        val (main, others) = tabs.partition(HomeTab::isMain)
+        main.forEach { tab -> BottomTab(tab.title, tab.icon, counts[tab] ?: 0, tab == selected) { onSelect(tab) } }
+        var isOpen by remember { mutableStateOf(false) }
+        if (others.isNotEmpty()) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Row {
+                    // The open page instead of the dots, so that it is clear where the user is.
+                    val open = others.find { it == selected }
+                    BottomTab(open?.title ?: "Mehr", open?.icon ?: AppIcon.More, others.sumOf { counts[it] ?: 0 }, open != null) { isOpen = true }
+                }
+                Menu(isOpen, onDismiss = { isOpen = false }) {
+                    Column(Modifier.width(220.dp).padding(horizontal = 8.dp)) {
+                        others.forEach { tab ->
+                            ActionRow(tab.icon, tab.title, count = counts[tab] ?: 0) {
+                                isOpen = false
+                                onSelect(tab)
+                            }
+                        }
                     }
-                },
-                label = { Text(tab.title, maxLines = 1) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = colors.primaryContainer,
-                    selectedTextColor = colors.onSurface,
-                    unselectedTextColor = colors.onSurfaceVariant,
-                ),
-            )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun RowScope.BottomTab(title: String, icon: AppIcon, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = {
+            BadgedBox(badge = { if (count > 0) CountBadge(count) }) {
+                AppIconImage(icon, if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
+            }
+        },
+        label = { Text(title, maxLines = 1) },
+        colors = NavigationBarItemDefaults.colors(
+            indicatorColor = colors.primaryContainer,
+            selectedTextColor = colors.onSurface,
+            unselectedTextColor = colors.onSurfaceVariant,
+        ),
+    )
 }
 
 /** Slides over the content, so that it takes no room from it. */
@@ -382,7 +424,7 @@ internal fun MenuContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MenuTitle(state, actions)
-            HomeTab.entries.forEachIndexed { index, tab ->
+            state.tabs.forEachIndexed { index, tab ->
                 val isSelected = tab == selected
                 val count = counts[tab] ?: 0
                 val color = if (isSelected) colors.onPrimaryContainer else colors.onSurface

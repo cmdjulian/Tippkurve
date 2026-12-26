@@ -54,7 +54,12 @@ internal object KicktippParser {
                 id = homeInput?.attr("name")?.let { formId.find(it) }?.groupValues?.get(1).takeIf { editable },
             )
         }
-        return OwnTips(currentMatchday(document), tips, document.selectFirst(".pagetitle")?.text()?.trim().orEmpty())
+        return OwnTips(
+            matchday = currentMatchday(document),
+            tips = tips,
+            title = document.selectFirst(".pagetitle")?.text()?.trim().orEmpty(),
+            isAdmin = document.select("nav a").any { it.attr("href").endsWith("/spielleiter/") },
+        )
     }
 
     /**

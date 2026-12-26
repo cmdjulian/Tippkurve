@@ -35,6 +35,9 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Bonus" to listOf("${prefix}2"),
             "Tabelle" to listOf("${prefix}3"),
             "Analytics" to listOf("${prefix}4"),
+            "Liga" to listOf("${prefix}5"),
+            "Chats" to listOf("${prefix}6"),
+            "Spielleiter" to listOf("${prefix}7"),
             "Zurück" to listOf("Esc"),
         ),
         KeyGroup(
@@ -73,6 +76,7 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Menü" to listOf("${prefix}B"),
             "Aktualisieren" to listOf("${prefix}R", "F5"),
             "Benachrichtigungen" to listOf("${prefix}I"),
+            "Neue Runde" to listOf("${prefix}N"),
             "Einstellungen" to listOf("$prefix,"),
             "Diese Übersicht" to listOf("${prefix}K", "F1"),
         ),

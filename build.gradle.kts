@@ -61,7 +61,7 @@ sonar {
         property("sonar.issue.ignore.multicriteria.lock.ruleKey", "text:S8569")
         property("sonar.issue.ignore.multicriteria.lock.resourceKey", "**/*")
         // Unit tests reach the logic, but neither what a screen looks like nor what only a real device offers.
-        val untested = listOf("App", "*Screen", "*Sheet", "*Panel", "*Dialog", "*Tabs", "*Tab", "*Input", "*.jvm") +
+        val untested = listOf("App", "*Screen", "*Sheet", "*Panel", "*Dialog", "*Tabs", "*Tab", "*Page", "*Input", "*.jvm") +
             listOf("Navigation", "NavLayout", "BonusCards", "CommunityPicker", "MatchdayPager", "MatchdaySwitcher", "SaveStatusLine")
         property("sonar.coverage.exclusions", untested.map { "**/$it.kt" } + listOf("**/ui/**", "**/androidMain/**", "**/iosMain/**", "**/desktopApp/**", "**/androidApp/**", "src/main/**"))
     }
