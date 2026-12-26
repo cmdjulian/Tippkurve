@@ -8,8 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class NextMatchdayTest {
-    private fun day(matchday: Int, editable: Boolean) =
-        OwnTips(matchday, listOf(OwnTip("08.01.27 20:30", "A", "B", tip = null, editable = editable)))
+    private fun day(matchday: Int, editable: Boolean) = OwnTips(matchday, listOf(OwnTip("08.01.27 20:30", "A", "B", tip = null, editable = editable)))
 
     @Test
     fun skipsMatchdaysThatAreOver() {

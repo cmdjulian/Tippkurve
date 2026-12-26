@@ -8,7 +8,11 @@ import kotlin.test.assertEquals
 
 class AnswerCountTest {
     private val question = BonusQuestion(
-        "1", "", "Absteiger?", emptyList(), "",
+        "1",
+        "",
+        "Absteiger?",
+        emptyList(),
+        "",
         listOf(
             BonusAnswer("a", "Anna", listOf("HDH", "FCU"), 4, 0, correct = listOf("HDH")),
             BonusAnswer("b", "Ben", listOf("STP", "HDH"), 4, 0, correct = listOf("HDH")),

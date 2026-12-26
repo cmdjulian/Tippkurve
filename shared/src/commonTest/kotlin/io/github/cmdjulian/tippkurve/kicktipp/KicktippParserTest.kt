@@ -103,14 +103,24 @@ class KicktippParserTest {
         fun answer(long: String, short: String) =
             """<tr><td><div class="visible-medium-block">$long</div><div class="visible-small-block">$short</div></td></tr>"""
         val html = """<table id="spielplanFragen"><tbody>
-            <tr data-url="/r/frage?bonus=true&amp;tippfrageId=11"><td>28.08.26 20:30</td><td>Absteiger?</td><td>Ab</td><td><table>${answer("1. FC Köln", "KOE")}${answer("---", "---")}</table></td><td>4 Punkte</td></tr>
+            <tr data-url="/r/frage?bonus=true&amp;tippfrageId=11"><td>28.08.26 20:30</td><td>Absteiger?</td><td>Ab</td><td><table>${answer("1. FC Köln", "KOE")}${answer(
+            "---",
+            "---",
+        )}</table></td><td>4 Punkte</td></tr>
             <tr data-url="/r/frage?bonus=true&amp;tippfrageId=12"><td></td><td>Meister?</td><td>DM</td><td><table>${answer("---", "---")}</table></td><td>6 Punkte</td></tr>
             </tbody></table>
             <table id="ranking"><thead><tr><th class="ereignis" data-frageid="11"></th><th class="ereignis" data-frageid="11"></th><th class="ereignis" data-frageid="12"></th></tr></thead>
             <tbody><tr data-teilnehmer-id="1"><td class="position">1.</td><td><div class="mg_name">Anna</div></td><td class="ereignis">KOE<sub class="p">4</sub></td><td class="ereignis">HSV<sub class="p">4</sub></td><td class="ereignis">FCB</td><td class="gesamtpunkte">90</td></tr></tbody></table>"""
         assertEquals(
             listOf(
-                BonusQuestion("11", "28.08.26 20:30", "Absteiger?", listOf("1. FC Köln"), "4 Punkte", listOf(BonusAnswer("1", "Anna", listOf("KOE", "HSV"), 8, 90, correct = listOf("KOE", "HSV")))),
+                BonusQuestion(
+                    "11",
+                    "28.08.26 20:30",
+                    "Absteiger?",
+                    listOf("1. FC Köln"),
+                    "4 Punkte",
+                    listOf(BonusAnswer("1", "Anna", listOf("KOE", "HSV"), 8, 90, correct = listOf("KOE", "HSV"))),
+                ),
                 BonusQuestion("12", "28.08.26 20:30", "Meister?", emptyList(), "6 Punkte", listOf(BonusAnswer("1", "Anna", listOf("FCB"), 0, 90))),
             ),
             KicktippParser.bonusQuestions(html),
@@ -198,7 +208,13 @@ class KicktippParserTest {
         )
         val chat = """<div class="daterow"><div class="tagbox">30.08.2026</div></div><div data-nachrichtid="12" class="nachrichtrow left"><div class="absender absender51">Ben</div><div class="time">14:21</div><div class="text"><pre>Hallo</pre></div></div>
             <div data-nachrichtid="11" class="nachrichtrow right"><div class="absender">Anna</div><div class="time">09:05</div><div class="text"><pre>Hi</pre></div></div>"""
-        assertEquals(listOf(ChatMessage(12, "Ben", "Hallo", isOwn = false, time = "30.08.26 14:21"), ChatMessage(11, "Anna", "Hi", isOwn = true, time = "30.08.26 09:05")), KicktippParser.chatMessages(chat))
+        assertEquals(
+            listOf(
+                ChatMessage(12, "Ben", "Hallo", isOwn = false, time = "30.08.26 14:21"),
+                ChatMessage(11, "Anna", "Hi", isOwn = true, time = "30.08.26 09:05"),
+            ),
+            KicktippParser.chatMessages(chat),
+        )
     }
 
     private companion object {

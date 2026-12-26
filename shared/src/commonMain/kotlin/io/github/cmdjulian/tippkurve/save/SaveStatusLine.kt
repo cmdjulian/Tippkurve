@@ -28,13 +28,7 @@ import io.github.cmdjulian.tippkurve.ui.AppIconImage
 
 /** The progress of saving on a card, or [idle] if there is nothing to report. */
 @Composable
-internal fun SaveStatusLine(
-    status: SaveStatus?,
-    isDeletion: Boolean,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-    idle: @Composable () -> Unit,
-) {
+internal fun SaveStatusLine(status: SaveStatus?, isDeletion: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier, idle: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyMedium
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

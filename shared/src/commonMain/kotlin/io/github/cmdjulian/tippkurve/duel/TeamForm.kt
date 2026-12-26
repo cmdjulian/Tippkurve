@@ -10,15 +10,14 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /** A recent match from the view of one team. */
-internal data class FormMatch(
-    val kickoff: Instant,
-    val opponent: String,
-    val atHome: Boolean,
-    val goals: Int,
-    val conceded: Int,
-    val competition: String,
-) {
-    val points: Int get() = if (goals > conceded) 3 else if (goals == conceded) 1 else 0
+internal data class FormMatch(val kickoff: Instant, val opponent: String, val atHome: Boolean, val goals: Int, val conceded: Int, val competition: String) {
+    val points: Int get() = if (goals > conceded) {
+        3
+    } else if (goals == conceded) {
+        1
+    } else {
+        0
+    }
 }
 
 internal data class MatchForm(val home: List<FormMatch>, val away: List<FormMatch>)

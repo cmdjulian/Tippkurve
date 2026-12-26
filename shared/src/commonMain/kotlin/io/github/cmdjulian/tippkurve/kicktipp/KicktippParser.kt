@@ -77,8 +77,7 @@ internal object KicktippParser {
     }
 
     /** Like a browser, which sends the first option if none is selected. */
-    private fun selectedValue(select: Element): String =
-        (select.selectFirst("option[selected]") ?: select.selectFirst("option"))?.attr("value").orEmpty()
+    private fun selectedValue(select: Element): String = (select.selectFirst("option[selected]") ?: select.selectFirst("option"))?.attr("value").orEmpty()
 
     fun ownBonusTips(html: String): List<OwnBonusTip> {
         var deadline = ""
@@ -278,9 +277,8 @@ internal object KicktippParser {
     private val datePattern = Regex("""(\d{2}\.\d{2}\.)\d{2}(\d{2})""")
 
     /** The rules page spells this rule out. With different values it is unclear which one applies to a question. */
-    fun bonusPointsPerAnswer(html: String): Int? =
-        Regex("""(\d+) Punkte? gibt es für jeden richtigen Tipp""").findAll(Ksoup.parse(html).text())
-            .map { it.groupValues[1].toInt() }.distinct().singleOrNull()
+    fun bonusPointsPerAnswer(html: String): Int? = Regex("""(\d+) Punkte? gibt es für jeden richtigen Tipp""").findAll(Ksoup.parse(html).text())
+        .map { it.groupValues[1].toInt() }.distinct().singleOrNull()
 
     private fun ranking(document: Document): List<RankingRow> {
         var position = 0
@@ -305,13 +303,12 @@ internal object KicktippParser {
         }
     }
 
-    private fun currentMatchday(document: Document): Int =
-        document.selectFirst("input[name=spieltagIndex]")?.attr("value")?.toIntOrNull()
-            ?: document.selectFirst(".dropdowncontent .active-true a[href*=spieltagIndex]")
-                ?.let { matchdayParameter.find(it.attr("href")) }?.groupValues?.get(1)?.toInt()
-            ?: Regex("""(\d+)\. Spieltag""").find(document.selectFirst(".pagetitle")?.text().orEmpty())
-                ?.groupValues?.get(1)?.toInt()
-            ?: throw KicktippException.UnexpectedPage()
+    private fun currentMatchday(document: Document): Int = document.selectFirst("input[name=spieltagIndex]")?.attr("value")?.toIntOrNull()
+        ?: document.selectFirst(".dropdowncontent .active-true a[href*=spieltagIndex]")
+            ?.let { matchdayParameter.find(it.attr("href")) }?.groupValues?.get(1)?.toInt()
+        ?: Regex("""(\d+)\. Spieltag""").find(document.selectFirst(".pagetitle")?.text().orEmpty())
+            ?.groupValues?.get(1)?.toInt()
+        ?: throw KicktippException.UnexpectedPage()
 
     /** Other menus on the page have links with a matchday as well, but only its own menu has all of them. */
     private fun matchdayNames(document: Document): Map<Int, String> = document.select(".dropdowncontent").map { menu ->
@@ -321,9 +318,8 @@ internal object KicktippParser {
         }.toMap()
     }.maxByOrNull { it.size }.orEmpty()
 
-    private fun matchdayLinks(document: Document): List<Int> =
-        document.select(".dropdowncontent a[href*=spieltagIndex]")
-            .mapNotNull { matchdayParameter.find(it.attr("href"))?.groupValues?.get(1)?.toInt() }
+    private fun matchdayLinks(document: Document): List<Int> = document.select(".dropdowncontent a[href*=spieltagIndex]")
+        .mapNotNull { matchdayParameter.find(it.attr("href"))?.groupValues?.get(1)?.toInt() }
 
     /** Kicktipp prints a long and a short form of team names side by side, and "---" for a missing value. */
     private fun texts(cell: Element): List<String> {

@@ -48,12 +48,7 @@ import kotlinx.coroutines.launch
 internal data class Participant(val id: String, val name: String?)
 
 /** Where a group stands, for choosing between groups. [me] is null until the app knows who the user is there. */
-internal data class CommunitySummary(
-    val matchday: String,
-    val players: Int,
-    val leader: RankingRow?,
-    val me: RankingRow?,
-)
+internal data class CommunitySummary(val matchday: String, val players: Int, val leader: RankingRow?, val me: RankingRow?)
 
 /** What the user typed for a match, before it is saved. */
 internal data class TipDraft(val home: String, val away: String) {
@@ -127,6 +122,7 @@ internal data class HomeState(
             }
         }
     val missingTips: MissingTips? get() = nextMissingTips(upcoming.orEmpty())
+
     /** The matchday that can be tipped next, or is being played. Null in archived seasons. */
     val nextMatchday: Int?
         get() = upcoming?.takeIf { season == null }?.let { days ->
@@ -161,10 +157,7 @@ internal fun HomeState.isMe(participantId: String, name: String): Boolean {
     return participantId == me.id || (season != null && name == me.name)
 }
 
-internal class HomeViewModel(
-    private val repository: KicktippRepository,
-    private val settings: Settings,
-) : ViewModel() {
+internal class HomeViewModel(private val repository: KicktippRepository, private val settings: Settings) : ViewModel() {
     private val mutableState = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = mutableState.asStateFlow()
 

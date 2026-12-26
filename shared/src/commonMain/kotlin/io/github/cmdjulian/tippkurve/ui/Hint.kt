@@ -39,13 +39,7 @@ private const val TAP_MILLIS = 6000L
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Hint(
-    text: String,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    isButton: Boolean = false,
-    content: @Composable () -> Unit,
-) {
+internal fun Hint(text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, isButton: Boolean = false, content: @Composable () -> Unit) {
     val state = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
     var visit by remember { mutableStateOf<Job?>(null) }

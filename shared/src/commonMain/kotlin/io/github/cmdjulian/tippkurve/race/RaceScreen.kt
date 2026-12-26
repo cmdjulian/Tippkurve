@@ -87,12 +87,12 @@ import io.github.cmdjulian.tippkurve.ui.fullScreenDialog
 import io.github.cmdjulian.tippkurve.ui.isShortcut
 import io.github.cmdjulian.tippkurve.ui.keyNavigation
 import io.github.cmdjulian.tippkurve.ui.rememberKeyboardListState
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class RaceMode(val title: String, val explanation: String) {
     Minute("Spielminute", "Alle Spiele übereinandergelegt: So stünde es, wenn überall in dieser Minute Schluss wäre."),
@@ -133,7 +133,9 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
     val race = remember(mode, day, seasonDays, state.seasonOverview) {
         when (mode) {
             RaceMode.Minute -> day?.let(::minuteRace)
+
             RaceMode.Time -> day?.let(::timeRace)
+
             RaceMode.Season -> seasonDays?.let { days ->
                 seasonRace(days, state.seasonOverview?.players.orEmpty().associate { it.participantId to it.totalPoints })
             }
@@ -173,7 +175,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
                     }
                 }
                 Row(Modifier.padding(horizontal = cardSpacing), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RaceMode.entries.forEach { 
+                    RaceMode.entries.forEach {
                         FilterChip(
                             selected = it == mode,
                             onClick = { mode = it },
@@ -303,7 +305,11 @@ private fun RaceContent(race: Race, mode: RaceMode, zoom: ChartZoom, me: Int) {
                     }
                 }
                 RaceChart(race, colors, me, cursor.value, zoom, chartHeight) { x -> scope.launch { cursor.snapTo(x.coerceIn(0f, race.axisEnd)) } }
-                Text("Fahre mit der Maus über die Kurve oder wische darüber, um jeden Zwischenstand zu sehen. Mit zwei Fingern oder der Lupe zoomst du hinein.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                Text(
+                    "Fahre mit der Maus über die Kurve oder wische darüber, um jeden Zwischenstand zu sehen. Mit zwei Fingern oder der Lupe zoomst du hinein.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                )
                 listed.forEach { player ->
                     Standing(race, step, player, isMe = player == me, color = colors[player] ?: scheme.onSurfaceVariant)
                 }
@@ -360,12 +366,7 @@ private fun RaceContent(race: Race, mode: RaceMode, zoom: ChartZoom, me: Int) {
 }
 
 @Composable
-private fun RaceColumn(
-    modifier: Modifier,
-    state: LazyListState = rememberKeyboardListState(),
-    start: Dp = cardSpacing,
-    content: LazyListScope.() -> Unit,
-) {
+private fun RaceColumn(modifier: Modifier, state: LazyListState = rememberKeyboardListState(), start: Dp = cardSpacing, content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier.fillMaxSize(),
         state = state,
@@ -402,7 +403,13 @@ private fun Standing(race: Race, step: RaceStep, player: Int, isMe: Boolean, col
     }
 }
 
-private fun signed(change: Int) = if (change > 0) "▲ +$change" else if (change < 0) "▼ −${-change}" else "±0"
+private fun signed(change: Int) = if (change > 0) {
+    "▲ +$change"
+} else if (change < 0) {
+    "▼ −${-change}"
+} else {
+    "±0"
+}
 
 @Composable
 private fun changeColor(change: Int) = when {
@@ -563,9 +570,23 @@ private fun RaceChart(race: Race, colors: Map<Int, Color>, me: Int, cursor: Floa
         }
 
         // The own curve is drawn last, on top of all others.
-        val order = race.players.indices.sortedBy { if (it == me) 2 else if (it in colors) 1 else 0 }
+        val order = race.players.indices.sortedBy {
+            if (it == me) {
+                2
+            } else if (it in colors) {
+                1
+            } else {
+                0
+            }
+        }
         fun DrawScope.draw(alpha: Float) = order.forEach { player ->
-            val width = if (player == me) 4.dp else if (player in colors) 2.5.dp else 1.dp
+            val width = if (player == me) {
+                4.dp
+            } else if (player in colors) {
+                2.5.dp
+            } else {
+                1.dp
+            }
             val color = (colors[player] ?: scheme.onSurfaceVariant.copy(alpha = 0.3f)).let { it.copy(alpha = it.alpha * alpha) }
             drawPath(curve(player), color, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

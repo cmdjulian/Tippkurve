@@ -90,8 +90,7 @@ private class LoginWebViewClient(
     }
 }
 
-private fun hasStoredLogin(): Boolean =
-    hasLoginCookie(parseCookieHeader(CookieManager.getInstance().getCookie(KICKTIPP_URL)))
+private fun hasStoredLogin(): Boolean = hasLoginCookie(parseCookieHeader(CookieManager.getInstance().getCookie(KICKTIPP_URL)))
 
 internal actual fun checkKicktippSession(onResult: (Boolean) -> Unit) = onResult(hasStoredLogin())
 

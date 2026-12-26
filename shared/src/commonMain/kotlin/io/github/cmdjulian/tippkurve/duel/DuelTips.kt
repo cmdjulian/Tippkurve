@@ -28,7 +28,7 @@ internal class DuelTips(private val repository: KicktippRepository, private val 
         val overview = repository.overview(community.slug, matchday, archived)
 
         val (home, away) = if (history.isSameGround(duel)) match.home to match.away else match.away to match.home
-        val index = overview.matches.indexOfFirst { 
+        val index = overview.matches.indexOfFirst {
             it.home == home && it.away == away && it.finished &&
                 parseKickoff(it.kickoff)?.let { kickoff -> (kickoff - duel.kickoff).absoluteValue < 2.days } == true
         }

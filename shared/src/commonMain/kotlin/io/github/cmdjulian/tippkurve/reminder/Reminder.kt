@@ -13,14 +13,7 @@ import kotlin.time.Instant
 private val leadTimes = listOf(24.hours, 2.hours)
 
 /** [topic] tells the matchdays and bonus questions of one group apart. */
-internal data class Reminder(
-    val community: String,
-    val topic: String,
-    val at: Instant,
-    val deadline: Instant,
-    val title: String,
-    val text: String,
-) {
+internal data class Reminder(val community: String, val topic: String, val at: Instant, val deadline: Instant, val title: String, val text: String) {
     /** The same for all reminders about the same tips, so that the later one replaces the earlier one. */
     val key: String get() = "$community/$topic"
     val id: String get() = "$key/${at.epochSeconds}"

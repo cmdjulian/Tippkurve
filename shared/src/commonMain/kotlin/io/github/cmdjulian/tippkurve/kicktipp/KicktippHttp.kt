@@ -25,10 +25,7 @@ internal expect object SessionCookies {
     suspend fun store(setCookieHeaders: List<String>)
 }
 
-internal class KicktippHttp(
-    private val client: HttpClient = createHttpClient(),
-    private val sessionHeader: suspend () -> String = SessionCookies::header,
-) {
+internal class KicktippHttp(private val client: HttpClient = createHttpClient(), private val sessionHeader: suspend () -> String = SessionCookies::header) {
     suspend fun page(path: String): String = mutex.withLock { load(path) }
 
     /**

@@ -42,10 +42,12 @@ internal class BonusDates(private val settings: Settings, private val coachChang
         val text = question.question.lowercase()
         return when {
             halfway.containsMatchIn(text) -> last / 2
+
             coach.containsMatchIn(text) -> {
                 val start = parseKickoff(question.deadline) ?: return null
                 coachChanges.of(seasonOf(start)).matchdayFor(question.results)
             }
+
             else -> null
         }
     }
@@ -81,8 +83,7 @@ internal class SeasonCurve(
         player.cumulative[index] + bonus(player) { it.index <= index }
     }
 
-    private fun bonus(player: PlayerStats, filter: (BonusJump) -> Boolean) =
-        jumps.filter(filter).sumOf { it.points[player.player.participantId] ?: 0 }
+    private fun bonus(player: PlayerStats, filter: (BonusJump) -> Boolean) = jumps.filter(filter).sumOf { it.points[player.player.participantId] ?: 0 }
 }
 
 /** Questions that are decided by the last matchday, so that no other date is missing. */

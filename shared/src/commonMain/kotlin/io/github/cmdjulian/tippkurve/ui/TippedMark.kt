@@ -33,7 +33,12 @@ internal fun TippedMark(tipped: Boolean, modifier: Modifier = Modifier, onRed: B
             }
             drawPath(path, check, style = stroke)
         } else {
-            drawCircle(open.copy(alpha = 0.6f), radius = (size.minDimension - stroke.width) / 2, center = Offset(size.width / 2, size.height / 2), style = stroke)
+            drawCircle(
+                open.copy(alpha = 0.6f),
+                radius = (size.minDimension - stroke.width) / 2,
+                center = Offset(size.width / 2, size.height / 2),
+                style = stroke,
+            )
         }
     }
 }

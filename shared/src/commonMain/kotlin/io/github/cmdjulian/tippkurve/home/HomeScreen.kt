@@ -70,10 +70,10 @@ import io.github.cmdjulian.tippkurve.ui.ThemeButton
 import io.github.cmdjulian.tippkurve.ui.digitIndex
 import io.github.cmdjulian.tippkurve.ui.isShortcut
 import io.github.cmdjulian.tippkurve.ui.keyNavigation
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -421,13 +421,9 @@ private fun HomeContent(
     val overview = state.overview
     when {
         state.error != null -> Message(state.error, action = "Erneut versuchen", viewModel::refresh)
-
         state.community == null -> CommunityPicker(state, lastSlug, pickerKeys, viewModel::selectCommunity)
-
         tab == HomeTab.Bonus -> BonusTab(state, viewModel)
-
         tab == HomeTab.Analytics -> AnalyticsTab(state, viewModel::overviewOf, onOpenMatchday)
-
         overview != null -> MatchdayPager(state, viewModel::selectMatchday) { MatchdayContent(it, tab, dueTips, sidePane, viewModel) }
     }
 }

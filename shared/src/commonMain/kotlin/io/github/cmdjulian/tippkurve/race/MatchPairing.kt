@@ -52,7 +52,8 @@ internal fun findPairing(match: MatchResult, candidates: List<LeagueMatch>): Lea
 
 private const val MIN_TEAM_SIMILARITY = 0.6
 private const val MIN_SIMILARITY = 0.9
-private val umlauts = mapOf('ä' to "ae", 'ö' to "oe", 'ü' to "ue", 'ß' to "ss", 'é' to "e", 'è' to "e", 'ç' to "c", 'ø' to "o", 'á' to "a", 'ã' to "a", 'í' to "i", 'ó' to "o")
+private val umlauts =
+    mapOf('ä' to "ae", 'ö' to "oe", 'ü' to "ue", 'ß' to "ss", 'é' to "e", 'è' to "e", 'ç' to "c", 'ø' to "o", 'á' to "a", 'ã' to "a", 'í' to "i", 'ó' to "o")
 
 /** From 0 for nothing in common to 1. Long words count more, because short ones are mostly "FC" or "SV". */
 internal fun similarity(first: String, second: String): Double {

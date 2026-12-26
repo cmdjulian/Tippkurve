@@ -21,8 +21,7 @@ class BonusTrendTest {
         answers = answers.mapIndexed { index, tips -> BonusAnswer("p$index", "P$index", tips, 0, 0) },
     )
 
-    private fun teams(text: String, slots: Int = 1, played: Int = 3) =
-        bonusTrend(question(text, List(slots) { "T${it + 1}" }), table(played), codes)?.teams
+    private fun teams(text: String, slots: Int = 1, played: Int = 3) = bonusTrend(question(text, List(slots) { "T${it + 1}" }), table(played), codes)?.teams
 
     @Test
     fun understandsQuestionsAboutTheTable() {

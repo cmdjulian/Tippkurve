@@ -82,12 +82,7 @@ internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnSco
 }
 
 @Composable
-internal fun TipsTab(
-    state: HomeState,
-    overview: MatchdayOverview,
-    dueTips: MissingTips?,
-    viewModel: HomeViewModel,
-) {
+internal fun TipsTab(state: HomeState, overview: MatchdayOverview, dueTips: MissingTips?, viewModel: HomeViewModel) {
     val tips = state.tips
     var selected by remember(overview) { mutableStateOf<Int?>(null) }
     val hasStarted = overview.matches.any { it.score != null }
@@ -96,7 +91,9 @@ internal fun TipsTab(
     if (tips.isEmpty()) return Message("Für diesen Spieltag gibt es noch keine Spiele.")
     CardGrid {
         dueTips?.let { due ->
-            fullLine { DueTipsPanel(due, state.matchdayNames, onClick = { viewModel.selectMatchday(due.matchday) }.takeIf { due.matchday != overview.matchday }) }
+            fullLine {
+                DueTipsPanel(due, state.matchdayNames, onClick = { viewModel.selectMatchday(due.matchday) }.takeIf { due.matchday != overview.matchday })
+            }
         }
         if (hasStarted) {
             fullLine {
@@ -134,10 +131,16 @@ internal fun TipsTab(
             ).joinToString(" · "),
             onPrevious = { stepTo(index - 1, typing = false) }.takeIf { index > 0 },
             onNext = { stepTo(index + 1, typing = false) }.takeIf { index < overview.matches.lastIndex },
-            input = if (own?.id == null) null else ({
-                // The fields must never carry over what was typed for another match.
-                key(own.id) { EditableTip(own, state, viewModel, autoFocus = keepsTyping) { stepTo(index + it, typing = true) } }
-            }),
+            input = if (own?.id == null) {
+                null
+            } else {
+                (
+                    {
+                        // The fields must never carry over what was typed for another match.
+                        key(own.id) { EditableTip(own, state, viewModel, autoFocus = keepsTyping) { stepTo(index + it, typing = true) } }
+                    }
+                    )
+            },
             rows = overview.ranking.map { row ->
                 val tip = row.tips.getOrNull(index)
                 val mine = state.isMe(row.participantId, row.name)
@@ -163,13 +166,7 @@ internal fun TipsTab(
 }
 
 @Composable
-private fun EditableTip(
-    tip: OwnTip,
-    state: HomeState,
-    viewModel: HomeViewModel,
-    autoFocus: Boolean = false,
-    onLeave: ((Int) -> Unit)? = null,
-) {
+private fun EditableTip(tip: OwnTip, state: HomeState, viewModel: HomeViewModel, autoFocus: Boolean = false, onLeave: ((Int) -> Unit)? = null) {
     TipInput(
         tip = tip,
         draft = state.drafts[tip.id],

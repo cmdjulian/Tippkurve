@@ -16,8 +16,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -78,7 +79,7 @@ internal fun BottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Half open, the keyboard could not reach the end of the list.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = colors.surfaceVariant,
         contentColor = colors.onSurface,
     ) {
@@ -162,15 +163,7 @@ internal fun DetailSheet(
 }
 
 @Composable
-private fun SheetLine(
-    name: String,
-    answer: String,
-    points: String,
-    total: String,
-    isMe: Boolean,
-    isHeader: Boolean = false,
-    hiddenAnswer: Boolean? = null,
-) {
+private fun SheetLine(name: String, answer: String, points: String, total: String, isMe: Boolean, isHeader: Boolean = false, hiddenAnswer: Boolean? = null) {
     val colors = MaterialTheme.colorScheme
     val style = if (isHeader) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyLarge
     val muted = colors.onSurfaceVariant
@@ -179,7 +172,13 @@ private fun SheetLine(
             name,
             Modifier.weight(1f),
             style = style,
-            color = if (isMe) colors.primary else if (isHeader) muted else colors.onSurface,
+            color = if (isMe) {
+                colors.primary
+            } else if (isHeader) {
+                muted
+            } else {
+                colors.onSurface
+            },
             fontWeight = if (isMe) FontWeight.Black else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

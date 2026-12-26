@@ -49,10 +49,10 @@ import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.ui.BackHandler
 import io.github.cmdjulian.tippkurve.ui.ChevronButton
 import io.github.cmdjulian.tippkurve.ui.ChevronDirection
-import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private val maxCardWidth = 380.dp
 
@@ -95,10 +95,14 @@ private fun CommunityCarousel(state: HomeState, lastSlug: String?, keys: PickerK
             var isUsed = true
             when (event.key) {
                 Key.DirectionLeft -> scrollTo(pager.targetPage - 1)
+
                 Key.DirectionRight -> scrollTo(pager.targetPage + 1)
+
                 // Back to where the user came from.
                 Key.Escape -> communities.find { it.slug == lastSlug }?.let(select)
+
                 Key.Enter, Key.NumPadEnter -> select(communities[pager.targetPage])
+
                 else -> isUsed = false
             }
             isUsed
@@ -182,13 +186,7 @@ private fun Modifier.carouselCard(pager: PagerState, page: Int, pairShift: Dp): 
 }
 
 @Composable
-private fun CommunityCard(
-    community: Community,
-    summary: CommunitySummary?,
-    fade: () -> Float,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
+private fun CommunityCard(community: Community, summary: CommunitySummary?, fade: () -> Float, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val muted = colors.onPrimaryContainer.copy(alpha = 0.8f)
     Column(

@@ -29,9 +29,8 @@ private fun loginPageCss(colors: ColorScheme): String {
         "font-size:17px!important;font-weight:700!important}"
 }
 
-internal fun loginPageStyleScript(colors: ColorScheme): String =
-    "(function(){if(document.getElementById('tippkurve-style'))return;" +
-        "var s=document.createElement('style');s.id='tippkurve-style';s.textContent='${loginPageCss(colors)}';" +
-        "document.documentElement.appendChild(s);})();"
+internal fun loginPageStyleScript(colors: ColorScheme): String = "(function(){if(document.getElementById('tippkurve-style'))return;" +
+    "var s=document.createElement('style');s.id='tippkurve-style';s.textContent='${loginPageCss(colors)}';" +
+    "document.documentElement.appendChild(s);})();"
 
 internal fun Color.css(): String = "#" + (toArgb() and 0xFFFFFF).toString(16).padStart(6, '0')

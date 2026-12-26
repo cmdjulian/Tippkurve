@@ -50,12 +50,7 @@ private const val MAX_ANSWERS = 8
 
 /** Everybody's bonus points as bars with one piece per question, and faded what open questions would add today. */
 @Composable
-internal fun BonusBalancePanel(
-    questions: List<BonusQuestion>,
-    trends: Map<String, BonusTrend>,
-    me: String?,
-    playerColors: Map<String, Color>,
-) {
+internal fun BonusBalancePanel(questions: List<BonusQuestion>, trends: Map<String, BonusTrend>, me: String?, playerColors: Map<String, Color>) {
     val colors = MaterialTheme.colorScheme
     val hasTrend = trends.values.any { it.pointsPerHit != null }
     val balances = questions.flatMap(BonusQuestion::answers).distinctBy(BonusAnswer::participantId).map { participant ->

@@ -112,7 +112,7 @@ private fun smoothPath(values: List<Float>, size: Size): Path {
     }
     return Path().apply {
         moveTo(points.first().x, points.first().y)
-        points.zipWithNext { from, to ->
+        points.zipWithNext().forEach { (from, to) ->
             val middle = (from.x + to.x) / 2
             cubicTo(middle, from.y, middle, to.y, to.x, to.y)
         }

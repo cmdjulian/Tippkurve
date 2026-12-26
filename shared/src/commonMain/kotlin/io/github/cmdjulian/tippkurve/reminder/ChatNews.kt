@@ -68,7 +68,10 @@ internal class ChatNews(
         // The user may have switched them off or signed out in the meantime.
         if (!isEnabled) return
         val last = maxOf(before?.lastMessage ?: 0, messages.maxOfOrNull(ChatMessage::id) ?: 0)
-        settings.putString(SEEN_KEY, (readSeen() + (chat.id to Seen(preview, last))).map { (id, seen) -> "$id ${seen.preview} ${seen.lastMessage}" }.joinToString("\n"))
+        settings.putString(
+            SEEN_KEY,
+            (readSeen() + (chat.id to Seen(preview, last))).map { (id, seen) -> "$id ${seen.preview} ${seen.lastMessage}" }.joinToString("\n"),
+        )
         // The first time, everything is old.
         if (before == null) return
         val new = messages.filter { it.id > before.lastMessage && !it.isOwn }.sortedBy(ChatMessage::id)
@@ -77,8 +80,10 @@ internal class ChatNews(
             key = "chat/${chat.id}",
             group = community.slug,
             title = "${community.name}: ${chat.title}",
-            text = (listOf("${new.size} neue Nachrichten").takeIf { new.size > MAX_SHOWN }.orEmpty() +
-                new.takeLast(MAX_SHOWN).map { "${it.sender}: ${it.text}" }).joinToString("\n"),
+            text = (
+                listOf("${new.size} neue Nachrichten").takeIf { new.size > MAX_SHOWN }.orEmpty() +
+                    new.takeLast(MAX_SHOWN).map { "${it.sender}: ${it.text}" }
+                ).joinToString("\n"),
         )
     }
 

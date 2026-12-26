@@ -79,8 +79,7 @@ private object MacReminderDelivery : ReminderDelivery {
 
 /** Without it, macOS shows nothing while the app is in front, and a click does not bring back a closed window. */
 private object MacNotificationDelegate : NotificationCenterDelegate {
-    override fun willPresent(notification: DeliveredNotification): Set<PresentationOption> =
-        setOf(PresentationOption.BANNER, PresentationOption.SOUND)
+    override fun willPresent(notification: DeliveredNotification): Set<PresentationOption> = setOf(PresentationOption.BANNER, PresentationOption.SOUND)
 
     override fun didReceive(response: NotificationResponse) = BackgroundApp.onOpen()
 }

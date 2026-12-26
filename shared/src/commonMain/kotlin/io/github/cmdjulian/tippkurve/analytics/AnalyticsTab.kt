@@ -203,6 +203,7 @@ private fun RowScope.Figure(
 
 private const val LISTED_RECORDS = 5
 private const val MAX_LISTED_QUESTIONS = 4
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CurvePanel(curve: SeasonCurve, me: PlayerStats?, playerColors: Map<String, Color>) {
@@ -238,6 +239,7 @@ private fun CurvePanel(curve: SeasonCurve, me: PlayerStats?, playerColors: Map<S
             measurer.measure("$maximum", labelStyle).size.width + with(density) { 8.dp.toPx() }
         }
         val count = stats.matchdays.size + if (curve.forecast != null) 1 else 0
+
         // The curves start at zero, so the first matchday is one step to the right.
         fun xOf(index: Int) = axisWidth + (width - axisWidth) * zoom.toView((index + 1f) / count)
         fun indexAt(x: Float) = (zoom.toChart((x - axisWidth) / (width - axisWidth)) * count - 1).roundToInt().coerceIn(0, count - 1)
@@ -310,7 +312,12 @@ private fun CurvePanel(curve: SeasonCurve, me: PlayerStats?, playerColors: Map<S
                     }
                 }
                 val edge = 7.dp.toPx() // for the circles of the first and last matchday
-                clipRect(left = if (zoom.isZoomed) axisWidth else 0f, top = -edge, right = size.width + if (zoom.isZoomed) 0f else edge, bottom = bottom + 3.dp.toPx()) {
+                clipRect(
+                    left = if (zoom.isZoomed) axisWidth else 0f,
+                    top = -edge,
+                    right = size.width + if (zoom.isZoomed) 0f else edge,
+                    bottom = bottom + 3.dp.toPx(),
+                ) {
                     others.filter { it !in colorOf }.forEach { draw(it, background, 1.5.dp.toPx()) }
                     colorOf.forEach { (player, color) -> draw(player, color, 2.5.dp.toPx()) }
                     me?.let { draw(it, scheme.primary, 4.5.dp.toPx()) }
@@ -318,7 +325,11 @@ private fun CurvePanel(curve: SeasonCurve, me: PlayerStats?, playerColors: Map<S
             }
             selected?.takeIf { xOf(it) in axisWidth - 1..width + 1f }?.let { index ->
                 ChartTooltip(xOf(index)) {
-                    Text(stats.matchdays.getOrNull(index)?.let(stats.names::of) ?: "Prognose mit offenen Bonusfragen", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+                    Text(
+                        stats.matchdays.getOrNull(index)?.let(stats.names::of) ?: "Prognose mit offenen Bonusfragen",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Black,
+                    )
                     (listOfNotNull(me) + colorOf.keys).sortedByDescending { curve.at(it, index) }.forEach { player ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LegendEntry(player.player.name, colorOf[player] ?: scheme.primary)
@@ -360,14 +371,7 @@ private fun LegendEntry(name: String, color: Color) {
 }
 
 /** The labels of the matchdays, leaving out as many as necessary to keep them readable. */
-private fun DrawScope.axisLabels(
-    labels: List<String>,
-    measurer: TextMeasurer,
-    style: TextStyle,
-    top: Float,
-    centerOf: (Int) -> Float,
-    from: Float = 0f,
-) {
+private fun DrawScope.axisLabels(labels: List<String>, measurer: TextMeasurer, style: TextStyle, top: Float, centerOf: (Int) -> Float, from: Float = 0f) {
     var end = Float.NEGATIVE_INFINITY
     labels.forEachIndexed { index, text ->
         if (centerOf(index) !in from - 1..size.width + 1) return@forEachIndexed

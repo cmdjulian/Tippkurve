@@ -22,11 +22,7 @@ internal data class PlayerStats(
     val worst: MatchdayPoints? get() = matchdays.minByOrNull(MatchdayPoints::points)
 }
 
-internal data class SeasonStats(
-    val matchdays: List<Int>,
-    val players: List<PlayerStats>,
-    val names: MatchdayNames = MatchdayNames(),
-) {
+internal data class SeasonStats(val matchdays: List<Int>, val players: List<PlayerStats>, val names: MatchdayNames = MatchdayNames()) {
     val groupAverage: Double get() = players.map(PlayerStats::average).averageOrZero()
 
     /** Everybody's points on one matchday, best first. */

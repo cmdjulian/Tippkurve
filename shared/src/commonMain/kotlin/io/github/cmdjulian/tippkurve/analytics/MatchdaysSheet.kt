@@ -40,12 +40,7 @@ import io.github.cmdjulian.tippkurve.ui.PositionMark
 import kotlinx.coroutines.CancellationException
 
 /** The matchdays behind a key figure. [openFirst] shows the details of the first one right away. */
-internal class FigureDetails(
-    val title: String,
-    val explanation: String,
-    val days: List<MatchdayPoints>,
-    val openFirst: Boolean = false,
-)
+internal class FigureDetails(val title: String, val explanation: String, val days: List<MatchdayPoints>, val openFirst: Boolean = false)
 
 private const val SHOWN_PLAYERS = 5
 
@@ -162,7 +157,14 @@ private fun DayMatches(result: Result<MatchdayOverview>?, state: HomeState) {
         val muted = colors.onSurfaceVariant
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(match, Modifier.weight(1f), if (isHeader) muted else colors.onSurface, style = lineStyle)
-            Text(score, Modifier.width(60.dp), if (isHeader) muted else colors.onSurface, style = lineStyle, textAlign = TextAlign.End, fontWeight = FontWeight.Bold)
+            Text(
+                score,
+                Modifier.width(60.dp),
+                if (isHeader) muted else colors.onSurface,
+                style = lineStyle,
+                textAlign = TextAlign.End,
+                fontWeight = FontWeight.Bold,
+            )
             Text(tip, Modifier.width(44.dp), muted, style = lineStyle, textAlign = TextAlign.End)
             Text(
                 points,

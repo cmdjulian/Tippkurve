@@ -213,7 +213,13 @@ private fun StandingLine(state: HomeState, showName: Boolean, onClick: () -> Uni
         }
         PositionMark(standing.position, colors.onSurface, ribbon = true)
         // On a phone the name of the group needs the room.
-        Text("${standing.totalPoints}" + if (showName) " Punkte" else "", Modifier.semantics { contentDescription = "${standing.totalPoints} Punkte" }, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
+        Text(
+            "${standing.totalPoints}" + if (showName) " Punkte" else "",
+            Modifier.semantics { contentDescription = "${standing.totalPoints} Punkte" },
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

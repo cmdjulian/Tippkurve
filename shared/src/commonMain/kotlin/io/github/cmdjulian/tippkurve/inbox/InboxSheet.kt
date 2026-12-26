@@ -47,9 +47,11 @@ internal fun InboxSheet(state: InboxState, onOpen: (InboxEntry) -> Unit, onDismi
         val entries = state.entries
         when {
             entries == null -> item { Text("Wird geladen …", color = colors.onSurfaceVariant) }
+
             state.failed -> item {
                 Text("Die Nachrichten von Kicktipp konnten nicht geladen werden.", Modifier.padding(bottom = 12.dp), color = colors.secondary)
             }
+
             entries.isEmpty() -> item { Text("Bisher gibt es nichts Neues.", color = colors.onSurfaceVariant) }
         }
         entries.orEmpty().groupBy { dayTitle(it.time, now) }.forEach { (day, onDay) ->

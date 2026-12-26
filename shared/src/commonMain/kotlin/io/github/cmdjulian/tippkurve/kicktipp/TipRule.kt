@@ -6,14 +6,7 @@ import kotlin.math.sign
  * How a group scores tips. With [usesQuota] the values are added to the match's [Quota],
  * otherwise they are the points themselves.
  */
-data class TipRule(
-    val winTendency: Int,
-    val winDifference: Int,
-    val winExact: Int,
-    val drawTendency: Int,
-    val drawExact: Int,
-    val usesQuota: Boolean,
-) {
+data class TipRule(val winTendency: Int, val winDifference: Int, val winExact: Int, val drawTendency: Int, val drawExact: Int, val usesQuota: Boolean) {
     /** Null if the rule needs a quota that is unknown. */
     fun points(tip: Score?, result: Score, quota: Quota?): Int? {
         if (usesQuota && quota == null) return null

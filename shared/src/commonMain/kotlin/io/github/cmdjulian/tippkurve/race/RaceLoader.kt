@@ -25,8 +25,7 @@ internal class RaceLoader(private val repository: KicktippRepository, private va
     }
 
     /** Loads the current state from Kicktipp as well, for a matchday that is being played. */
-    suspend fun liveMatchday(community: String, matchday: Int): RaceMatchday =
-        matchday(community, null, repository.overview(community, matchday), fresh = true)
+    suspend fun liveMatchday(community: String, matchday: Int): RaceMatchday = matchday(community, null, repository.overview(community, matchday), fresh = true)
 
     /** Needs one Kicktipp request per matchday the first time. */
     suspend fun season(community: String, season: Season?, matchdays: List<Int>, onProgress: (Int) -> Unit): List<RaceMatchday> =

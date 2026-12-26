@@ -110,7 +110,9 @@ private object IosReminderDelivery : ReminderDelivery {
 }
 
 /** Without it, iOS shows nothing while the app is open. */
-private class ForegroundNotifications : NSObject(), UNUserNotificationCenterDelegateProtocol {
+private class ForegroundNotifications :
+    NSObject(),
+    UNUserNotificationCenterDelegateProtocol {
     override fun userNotificationCenter(
         center: UNUserNotificationCenter,
         willPresentNotification: UNNotification,

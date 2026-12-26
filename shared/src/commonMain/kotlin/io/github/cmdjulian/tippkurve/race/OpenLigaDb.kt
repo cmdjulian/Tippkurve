@@ -7,9 +7,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +19,9 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 internal data class Goal(val minute: Int, val score: Score)
 
@@ -108,7 +108,7 @@ private fun goals(match: JsonObject): List<Goal>? {
     var previous = Goal(0, Score(0, 0))
     return goals.map { goal ->
         val added = goal.score.home - previous.score.home to goal.score.away - previous.score.away
-        if (added != (1 to 0) && added != (0 to 1) || goal.minute !in previous.minute..LAST_POSSIBLE_MINUTE) return null
+        if ((added != (1 to 0) && added != (0 to 1)) || goal.minute !in previous.minute..LAST_POSSIBLE_MINUTE) return null
         goal.also { previous = it }
     }
 }

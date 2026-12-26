@@ -73,20 +73,12 @@ internal actual fun KicktippLoginView(
     )
 }
 
-private class LoginNavigationDelegate(
-    private val onReady: () -> Unit,
-    private val onError: () -> Unit,
-    private val onLoggedIn: () -> Unit,
-) :
+private class LoginNavigationDelegate(private val onReady: () -> Unit, private val onError: () -> Unit, private val onLoggedIn: () -> Unit) :
     NSObject(),
     WKNavigationDelegateProtocol {
     private var reported = false
 
-    override fun webView(
-        webView: WKWebView,
-        decidePolicyForNavigationAction: WKNavigationAction,
-        decisionHandler: (WKNavigationActionPolicy) -> Unit,
-    ) {
+    override fun webView(webView: WKWebView, decidePolicyForNavigationAction: WKNavigationAction, decisionHandler: (WKNavigationActionPolicy) -> Unit) {
         val url = decidePolicyForNavigationAction.request.URL
         val isSubframe = decidePolicyForNavigationAction.targetFrame?.mainFrame == false
         val allowed = isSubframe || (url?.scheme == "https" && isKicktippHost(url.host))
@@ -99,11 +91,7 @@ private class LoginNavigationDelegate(
         )
     }
 
-    override fun webView(
-        webView: WKWebView,
-        didFailProvisionalNavigation: WKNavigation?,
-        withError: NSError,
-    ) {
+    override fun webView(webView: WKWebView, didFailProvisionalNavigation: WKNavigation?, withError: NSError) {
         // Blocked and superseded navigations are reported as errors too, but the current page stays usable.
         val isNetworkError = withError.domain == NSURLErrorDomain && withError.code != NSURLErrorCancelled
         if (isNetworkError) onError()

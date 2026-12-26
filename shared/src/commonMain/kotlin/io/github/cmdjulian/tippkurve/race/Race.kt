@@ -92,8 +92,7 @@ internal fun raceMatchday(overview: MatchdayOverview, rules: List<TipRule>, find
         val score = match.score ?: goals?.lastOrNull()?.score ?: return@mapIndexedNotNull null
         val finished = match.finished
         val official = rows.map { it.tips.getOrNull(index)?.points ?: 0 }
-        fun points(rule: TipRule, result: Score): List<Int>? =
-            rows.map { rule.points(it.tips.getOrNull(index)?.tip, result, match.quota) ?: return null }
+        fun points(rule: TipRule, result: Score): List<Int>? = rows.map { rule.points(it.tips.getOrNull(index)?.tip, result, match.quota) ?: return null }
 
         // Groups can have special rules. One that does not lead to Kicktipp's own points must not be used.
         val rule = if (finished) rules.find { points(it, score) == official } else rules.find { points(it, score) != null }

@@ -11,11 +11,20 @@ import kotlin.test.assertTrue
 
 class BonusTimelineTest {
     private fun player(id: String, bonus: Int, vararg points: Int) = SeasonPlayer(
-        id, 1, id, points.withIndex().associate { (index, value) -> index + 1 to value }, bonus, points.sum() + bonus,
+        id,
+        1,
+        id,
+        points.withIndex().associate { (index, value) -> index + 1 to value },
+        bonus,
+        points.sum() + bonus,
     )
 
     private fun question(id: String, text: String, vararg points: Pair<String, Int>, decided: Boolean = true) = BonusQuestion(
-        id, "28.08.26 20:30", text, if (decided) listOf("X") else emptyList(), "",
+        id,
+        "28.08.26 20:30",
+        text,
+        if (decided) listOf("X") else emptyList(),
+        "",
         points.map { (name, value) -> BonusAnswer(name, name, listOf("X"), value, 0) },
     )
 

@@ -7,12 +7,12 @@ import io.github.cmdjulian.tippkurve.kicktipp.OwnBonusTip
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTip
 import io.github.cmdjulian.tippkurve.kicktipp.OwnTips
 import io.github.cmdjulian.tippkurve.kicktipp.Score
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
-import kotlinx.coroutines.test.runTest
 
 class RemindersTest {
     private val group = Community("runde", "Runde")

@@ -61,7 +61,11 @@ internal class ChartZoom {
     /** Moves just as far as necessary to see [position]. */
     fun reveal(position: Float) {
         val margin = if (isZoomed) 0.05f / scale else 0f
-        if (position < start + margin) moveTo(position - margin) else if (position > end - margin) moveTo(position + margin - 1 / scale)
+        if (position < start + margin) {
+            moveTo(position - margin)
+        } else if (position > end - margin) {
+            moveTo(position + margin - 1 / scale)
+        }
     }
 
     fun zoomIn(focus: Float = 0.5f) = zoomBy(STEP, focus)
@@ -109,7 +113,9 @@ internal fun Modifier.chartZoom(zoom: ChartZoom, inset: Float = 0f): Modifier {
                         when {
                             event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed ->
                                 zoom.zoomBy(exp(-delta.y * 0.15f), share(change.position.x))
+
                             zoom.isZoomed && abs(delta.x) > abs(delta.y) -> pan(-delta.x * SCROLL_PIXELS * density)
+
                             else -> continue
                         }
                     }

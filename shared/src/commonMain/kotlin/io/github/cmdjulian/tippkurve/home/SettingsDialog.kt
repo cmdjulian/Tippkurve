@@ -67,7 +67,9 @@ internal fun SettingsDialog(
                 )
             }
         }
-        Setting("Dein Name") { LinkButton(state.standing?.name ?: state.participant?.name ?: "Auswählen", AppIcon.Person, "Anderen Namen wählen", onChangeName) }
+        Setting("Dein Name") {
+            LinkButton(state.standing?.name ?: state.participant?.name ?: "Auswählen", AppIcon.Person, "Anderen Namen wählen", onChangeName)
+        }
         Setting("Kicktipp-Konto") { LinkButton("Abmelden", AppIcon.Logout, "Abmelden", onLogout) }
     }
 }

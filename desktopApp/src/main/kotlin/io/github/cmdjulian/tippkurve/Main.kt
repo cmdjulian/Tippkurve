@@ -47,9 +47,12 @@ private fun describeApp() {
     System.setProperty("nucleus.app.name", "Tippkurve")
     val type = when {
         system.startsWith("Mac") -> "dmg"
+
         system.startsWith("Windows") -> "msi"
+
         // Set by the AppImage itself, which the autostart has to start instead of what is unpacked for this run only.
         System.getenv("APPIMAGE") != null -> "appimage"
+
         else -> "deb"
     }
     System.setProperty("nucleus.executable.type", type)

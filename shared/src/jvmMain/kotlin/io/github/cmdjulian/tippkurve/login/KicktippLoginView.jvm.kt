@@ -19,11 +19,11 @@ import dev.nucleusframework.webview.web.WebViewState
 import dev.nucleusframework.webview.web.rememberWebViewNavigator
 import io.github.cmdjulian.tippkurve.kicktipp.SessionCookie
 import io.github.cmdjulian.tippkurve.kicktipp.SessionCookies
-import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
+import java.net.URI
 
 private const val COOKIE_CHECK_MILLIS = 500L
 
@@ -90,8 +90,7 @@ private object KicktippOnly : RequestInterceptor {
 
 private fun Cookie.toSessionCookie() = SessionCookie(name, value, expiresDate)
 
-internal actual fun checkKicktippSession(onResult: (Boolean) -> Unit) =
-    onResult(hasLoginCookie(SessionCookies.jar.cookies()))
+internal actual fun checkKicktippSession(onResult: (Boolean) -> Unit) = onResult(hasLoginCookie(SessionCookies.jar.cookies()))
 
 internal actual fun clearKicktippSession(onCleared: () -> Unit) {
     SessionCookies.jar.clear()

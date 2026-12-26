@@ -1,4 +1,12 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Desktop (JVM).
+# Tippkurve
+
+[![Build](https://github.com/cmdjulian/Tippkurve/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/cmdjulian/Tippkurve/actions/workflows/build.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=cmdjulian_Tippkurve&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=cmdjulian_Tippkurve)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=cmdjulian_Tippkurve&metric=coverage)](https://sonarcloud.io/component_measures?id=cmdjulian_Tippkurve&metric=coverage)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
+
+An unofficial app for Kicktipp with many more statistics and charts, for Android, iOS, macOS, Windows and Linux. It is
+built with Kotlin Multiplatform and Compose Multiplatform.
 
 * [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
@@ -29,6 +37,13 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Android tests: `./gradlew :shared:testAndroidHostTest`
 - Desktop tests: `./gradlew :shared:jvmTest`
 - iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+
+### Code quality
+
+Warnings of the compiler and of Android lint fail the build.
+
+- Code style: `./gradlew ktlintCheck`, and `./gradlew ktlintFormat` to fix it
+- Coverage: `./gradlew :shared:koverHtmlReport`
 
 ### License
 

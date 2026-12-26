@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+kotlin {
+    compilerOptions { allWarningsAsErrors = true }
+}
+
 dependencies {
     implementation(project(":shared"))
 

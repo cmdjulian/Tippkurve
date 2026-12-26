@@ -5,16 +5,23 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
+    compilerOptions {
+        allWarningsAsErrors = true
+        // Still beta, but only used for a few classes that every platform implements in its own way.
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     listOf(
         iosArm64(),
-        iosSimulatorArm64()
+        iosSimulatorArm64(),
     ).forEach { iosTarget ->
         iosTarget.binaries.framework {
             baseName = "Shared"
             isStatic = true
+            binaryOption("bundleId", "io.github.cmdjulian.tippkurve.shared")
         }
     }
     jvm()
@@ -34,11 +41,6 @@ kotlin {
         }
         withHostTest {
             isIncludeAndroidResources = true
-        }
-        withDeviceTestBuilder {
-            sourceSetTreeName = "test"
-        }.configure {
-            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
     }
     sourceSets {
@@ -77,8 +79,17 @@ kotlin {
             implementation(libs.kotlinx.coroutinesTest)
             implementation(libs.ktor.clientMock)
         }
-        getByName("androidDeviceTest").dependencies {
-            implementation(libs.androidx.testRunner)
+    }
+}
+
+kover {
+    reports {
+        filters {
+            excludes {
+                // What a screen looks like is checked by eye. The logic behind it counts.
+                annotatedBy("androidx.compose.runtime.Composable")
+                classes("*.generated.resources.*")
+            }
         }
     }
 }

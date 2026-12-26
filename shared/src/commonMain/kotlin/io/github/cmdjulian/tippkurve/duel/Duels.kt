@@ -138,7 +138,14 @@ internal fun finalResult(results: List<JsonElement>): Pair<Score, Decision>? {
 /** One line per match, because the settings on a desktop only take short values. */
 internal fun DuelRecord.encode(): String = duels.take(MAX_DUELS).joinToString("\n", prefix = "${next?.epochSeconds ?: ""}\n") {
     listOf(
-        it.kickoff.epochSeconds, it.homeId, it.score.home, it.score.away, it.decision.ordinal, it.league, it.season, it.matchday ?: "",
+        it.kickoff.epochSeconds,
+        it.homeId,
+        it.score.home,
+        it.score.away,
+        it.decision.ordinal,
+        it.league,
+        it.season,
+        it.matchday ?: "",
     ).joinToString("|")
 }
 

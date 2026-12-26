@@ -73,7 +73,7 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Menü" to listOf("${prefix}B"),
             "Aktualisieren" to listOf("${prefix}R", "F5"),
             "Benachrichtigungen" to listOf("${prefix}I"),
-            "Einstellungen" to listOf("${prefix},"),
+            "Einstellungen" to listOf("$prefix,"),
             "Diese Übersicht" to listOf("${prefix}K", "F1"),
         ),
     ),

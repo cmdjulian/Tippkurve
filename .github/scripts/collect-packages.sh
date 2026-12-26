@@ -24,13 +24,13 @@ case "$name" in
     app="$work/AppDir"
     mkdir -p "$app/usr"
     cp -R "$work/deb/opt/tippkurve/." "$app/usr/"
-    ln -s usr/bin/tippkurve "$app/AppRun"
+    ln -s usr/bin/Tippkurve "$app/AppRun"
     cp desktopApp/icons/icon.png "$app/tippkurve.png"
     cat > "$app/tippkurve.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=Tippkurve
-Exec=tippkurve
+Exec=Tippkurve
 Icon=tippkurve
 Categories=Sports;Game;
 DESKTOP

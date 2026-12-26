@@ -70,7 +70,13 @@ internal fun AveragePanel(stats: SeasonStats, me: PlayerStats?, playerColors: Ma
                 Canvas(Modifier.weight(1f).height(38.dp)) { spread(player, color, average, stats.groupAverage, maximum) }
                 val trend = player.form - player.average
                 Text(
-                    if (trend >= CLEAR_TREND) "▲" else if (trend <= -CLEAR_TREND) "▼" else "",
+                    if (trend >= CLEAR_TREND) {
+                        "▲"
+                    } else if (trend <= -CLEAR_TREND) {
+                        "▼"
+                    } else {
+                        ""
+                    },
                     Modifier.width(14.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (trend > 0) MaterialTheme.extraColors.gain else MaterialTheme.extraColors.loss,

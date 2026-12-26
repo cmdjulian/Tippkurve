@@ -14,8 +14,7 @@ internal fun isKicktippHost(host: String?): Boolean {
 internal fun hasLoginCookie(cookies: Map<String, String>): Boolean = !cookies[LOGIN_COOKIE].isNullOrBlank()
 
 /** Parses a `Cookie` header such as `a=1; b=2`. */
-internal fun parseCookieHeader(header: String?): Map<String, String> =
-    header.orEmpty()
-        .split(';')
-        .filter { '=' in it }
-        .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+internal fun parseCookieHeader(header: String?): Map<String, String> = header.orEmpty()
+    .split(';')
+    .filter { '=' in it }
+    .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }

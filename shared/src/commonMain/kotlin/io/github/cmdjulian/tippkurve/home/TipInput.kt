@@ -87,7 +87,13 @@ internal fun TipInput(
         ) {
             val isOpen = draft != null || tip.tip == null
             Text(
-                if (draft != null) "Noch unvollständig" else if (isOpen) "Noch nicht getippt" else "Dein Tipp",
+                if (draft != null) {
+                    "Noch unvollständig"
+                } else if (isOpen) {
+                    "Noch nicht getippt"
+                } else {
+                    "Dein Tipp"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isOpen) colors.primary else colors.onSurfaceVariant,
             )
@@ -98,14 +104,23 @@ internal fun TipInput(
         val outerSteps = if (onLeave == null) 2 else 1
         // Tab skips the card around the next fields, so that all tips can be typed in one go.
         GoalsField(
-            current.home, "Tore ${tip.home}", stepsBack = outerSteps, stepsForward = 1, onSave,
-            Modifier.focusRequester(focus), onLeft = onLeave?.let { { it(-1) } },
+            current.home,
+            "Tore ${tip.home}",
+            stepsBack = outerSteps,
+            stepsForward = 1,
+            onSave,
+            Modifier.focusRequester(focus),
+            onLeft = onLeave?.let { { it(-1) } },
         ) {
             onChange(current.copy(home = it))
         }
         Text(":", fontWeight = FontWeight.Black)
         GoalsField(
-            current.away, "Tore ${tip.away}", stepsBack = 1, stepsForward = outerSteps, onSave,
+            current.away,
+            "Tore ${tip.away}",
+            stepsBack = 1,
+            stepsForward = outerSteps,
+            onSave,
             onRight = onLeave?.let { { it(1) } },
         ) {
             onChange(current.copy(away = it))
@@ -150,7 +165,14 @@ private fun GoalsField(
 
     fun onKey(event: KeyEvent): Boolean {
         val isUsed = event.key in setOf(
-            Key.Tab, Key.Enter, Key.NumPadEnter, Key.Escape, Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown,
+            Key.Tab,
+            Key.Enter,
+            Key.NumPadEnter,
+            Key.Escape,
+            Key.DirectionLeft,
+            Key.DirectionRight,
+            Key.DirectionUp,
+            Key.DirectionDown,
         )
         if (!isUsed || event.isShortcut) return false
         if (event.type != KeyEventType.KeyDown) return true
@@ -190,7 +212,9 @@ private fun GoalsField(
             .semantics { contentDescription = description },
         inputTransformation = { if (length > MAX_DIGITS || !asCharSequence().all { it in '0'..'9' }) revertAllChanges() },
         textStyle = MaterialTheme.typography.titleMedium.copy(
-            color = colors.onSurface, textAlign = TextAlign.Center, fontWeight = FontWeight.Black,
+            color = colors.onSurface,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Black,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         onKeyboardAction = { move(FocusDirection.Next, stepsForward) },

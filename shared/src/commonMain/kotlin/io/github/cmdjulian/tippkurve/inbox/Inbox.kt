@@ -93,7 +93,15 @@ internal class Inbox(
         val reminders = log.entries.map {
             // The text of a reminder starts with the name of the group.
             val name = names[it.community] ?: it.text.substringBefore(": ")
-            InboxEntry("reminder/${it.community}/${it.topic}/${it.at}", germanTime(it.at), it.community, name, it.title, it.text.removePrefix("$name: "), it.topic)
+            InboxEntry(
+                "reminder/${it.community}/${it.topic}/${it.at}",
+                germanTime(it.at),
+                it.community,
+                name,
+                it.title,
+                it.text.removePrefix("$name: "),
+                it.topic,
+            )
         }
         val entries = (messages + reminders).sortedByDescending(InboxEntry::time).take(MAX_ENTRIES)
         mutableState.update { it.copy(entries = entries, failed = failed) }

@@ -10,7 +10,13 @@ import kotlin.time.Instant
 class TeamFormTest {
     private fun match(day: Int, home: Int, away: Int, result: Score?, league: String = "bl1") = League(league, 2026) to LeagueMatch(
         kickoff = Instant.parse("2026-12-${day.toString().padStart(2, '0')}T15:30:00Z"),
-        home = "Team $home", away = "Team $away", goals = null, finished = result != null, homeId = home, awayId = away, result = result,
+        home = "Team $home",
+        away = "Team $away",
+        goals = null,
+        finished = result != null,
+        homeId = home,
+        awayId = away,
+        result = result,
     )
 
     @Test

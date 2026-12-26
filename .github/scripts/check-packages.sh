@@ -58,7 +58,7 @@ case "$RUNNER_OS" in
     export DISPLAY=:99
     sleep 2
     sudo apt-get install -y ./dist/*.deb
-    start deb /opt/tippkurve/bin/tippkurve
+    start deb /opt/tippkurve/bin/Tippkurve
     chmod +x dist/*.AppImage
     start appimage ./dist/*.AppImage --appimage-extract-and-run
     ;;

@@ -45,8 +45,7 @@ internal suspend fun KicktippRepository.upcomingTips(community: String): List<Ow
 }
 
 internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHttp()) : KicktippRepository {
-    override suspend fun communities(): List<Community> =
-        parse(http.page("/info/profil/meinetipprunden"), KicktippParser::communities)
+    override suspend fun communities(): List<Community> = parse(http.page("/info/profil/meinetipprunden"), KicktippParser::communities)
 
     override suspend fun ownTips(community: String, matchday: Int?): OwnTips {
         val html = http.page("/$community/tippabgabe${query(matchday)}")
@@ -137,6 +136,5 @@ internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHt
 
     private fun query(matchday: Int?) = matchday?.let { "?spieltagIndex=$it" }.orEmpty()
 
-    private suspend fun <T> parse(html: String, parser: (String) -> T): T =
-        withContext(Dispatchers.Default) { parser(html) }
+    private suspend fun <T> parse(html: String, parser: (String) -> T): T = withContext(Dispatchers.Default) { parser(html) }
 }

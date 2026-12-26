@@ -19,17 +19,38 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # SonarQube Cloud needs the history to tell new code from old.
+          fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew :shared:jvmTest :shared:testAndroidHostTest :androidApp:assembleDebug :desktopApp:assemble --continue
+      - name: ktlint
+        run: ./gradlew ktlintCheck --continue
+      - name: Build and test
+        run: ./gradlew :shared:jvmTest :shared:testAndroidHostTest :shared:koverXmlReport :androidApp:assembleDebug :androidApp:lintDebug :desktopApp:assemble --continue
+      - name: Check for the SonarQube Cloud token
+        id: sonar
+        env:
+          HAS_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+        run: |
+          echo "available=$HAS_TOKEN" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::warning title=SonarQube Cloud::Analysis skipped, there is no SONAR_TOKEN (not set, or a pull request from a fork)"
+          fi
+      - name: SonarQube Cloud
+        if: steps.sonar.outputs.available == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: ./gradlew sonar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-reports
-          path: shared/build/reports
+          path: |
+            **/build/reports/
 
   windows:
     name: Tests on Windows

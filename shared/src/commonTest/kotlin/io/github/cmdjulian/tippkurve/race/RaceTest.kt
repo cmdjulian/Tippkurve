@@ -127,7 +127,15 @@ class RaceTest {
                 ben = listOf(RankedTip(null, 0), RankedTip(null, 0), RankedTip(null, 0)),
             ),
             listOf(rule),
-        ) { if (it == noGoals) null else if (it == timed) league(it) else league(it, Goal(5, Score(1, 0))) }
+        ) {
+            if (it == noGoals) {
+                null
+            } else if (it == timed) {
+                league(it)
+            } else {
+                league(it, Goal(5, Score(1, 0)))
+            }
+        }
         val race = assertNotNull(minuteRace(day))
         assertEquals(listOf("C – D", "E – F"), race.untimed)
         assertTrue(race.steps.all { it.points == listOf(58, 0) })
@@ -166,9 +174,14 @@ class RaceTest {
     @Test
     fun pairsDifferentSpellings() {
         val names = listOf(
-            "SV Elversberg" to "SV 07 Elversberg", "1899 Hoffenheim" to "TSG Hoffenheim", "Hamburger SV" to "Hamburger SV",
-            "Bor. Mönchengladbach" to "Borussia Mönchengladbach", "Borussia Dortmund" to "Borussia Dortmund",
-            "FSV Mainz 05" to "1. FSV Mainz 05", "Manchester City" to "Manchester City", "Manchester United" to "Manchester United",
+            "SV Elversberg" to "SV 07 Elversberg",
+            "1899 Hoffenheim" to "TSG Hoffenheim",
+            "Hamburger SV" to "Hamburger SV",
+            "Bor. Mönchengladbach" to "Borussia Mönchengladbach",
+            "Borussia Dortmund" to "Borussia Dortmund",
+            "FSV Mainz 05" to "1. FSV Mainz 05",
+            "Manchester City" to "Manchester City",
+            "Manchester United" to "Manchester United",
         )
         val candidates = names.chunked(2).map { (a, b) -> LeagueMatch(parseKickoff("19.12.26 15:30")!!, a.second, b.second, emptyList(), true) }
         names.chunked(2).forEachIndexed { index, (a, b) ->

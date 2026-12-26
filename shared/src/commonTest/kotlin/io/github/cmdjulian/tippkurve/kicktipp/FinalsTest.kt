@@ -6,10 +6,9 @@ import kotlin.test.assertEquals
 class FinalsTest {
     private fun match(kickoff: String, home: String, away: String) = MatchResult(kickoff, home, away, null, finished = false)
 
-    private fun stages(label: String, vararg matches: MatchResult) =
-        MatchdayOverview(15, label, 15, matches.toList(), emptyList(), emptyMap()).let { round ->
-            matches.map { round.stageOf(it.home, it.away) }
-        }
+    private fun stages(label: String, vararg matches: MatchResult) = MatchdayOverview(15, label, 15, matches.toList(), emptyList(), emptyMap()).let { round ->
+        matches.map { round.stageOf(it.home, it.away) }
+    }
 
     @Test
     fun tellsTheMatchForThirdPlaceFromTheFinal() {

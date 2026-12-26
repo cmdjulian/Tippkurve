@@ -74,9 +74,7 @@ internal val LocalKeyboardScroll = staticCompositionLocalOf<KeyboardScroll?> { n
 
 /** The state for the main list of a screen, which makes it scroll with the keyboard. */
 @Composable
-internal fun rememberKeyboardListState(): LazyListState {
-    return rememberLazyListState().also { ScrollWithKeyboard(it) }
-}
+internal fun rememberKeyboardListState(): LazyListState = rememberLazyListState().also { ScrollWithKeyboard(it) }
 
 /** The same for content that is not a list. */
 @Composable
@@ -111,12 +109,7 @@ private suspend fun ScrollableState.scrollToEdge(end: Boolean) {
  * because otherwise no key would arrive. A negative [frameGap] keeps the frame of the focus inside of the element.
  */
 @Composable
-internal fun Modifier.keyNavigation(
-    scroll: KeyboardScroll,
-    enabled: Boolean = true,
-    frameGap: Dp = 2.dp,
-    onKey: (KeyEvent) -> Boolean,
-): Modifier {
+internal fun Modifier.keyNavigation(scroll: KeyboardScroll, enabled: Boolean = true, frameGap: Dp = 2.dp, onKey: (KeyEvent) -> Boolean): Modifier {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -138,8 +131,7 @@ internal fun Modifier.keyNavigation(
         return true
     }
 
-    fun move(direction: FocusDirection): Boolean =
-        // Nothing is selected yet, so there is no position to start from.
+    fun move(direction: FocusDirection): Boolean = // Nothing is selected yet, so there is no position to start from.
         focusManager.moveFocus(if (isFocused) FocusDirection.Next else direction)
 
     fun navigate(event: KeyEvent): Boolean = when (event.key) {
@@ -191,8 +183,7 @@ private class FocusArea {
     var target: FocusTargetModifierNode? = null
 
     /** Null while only the screen itself has the focus, or a text field, which reports its narrow cursor. */
-    fun focusedRect(minWidth: Float): Rect? =
-        target?.takeUnless { it.focusState.isFocused }?.getFocusedRect()?.takeIf { it.width >= minWidth && !it.isEmpty }
+    fun focusedRect(minWidth: Float): Rect? = target?.takeUnless { it.focusState.isFocused }?.getFocusedRect()?.takeIf { it.width >= minWidth && !it.isEmpty }
 }
 
 private data class FocusAreaElement(val area: FocusArea) : ModifierNodeElement<FocusAreaNode>() {

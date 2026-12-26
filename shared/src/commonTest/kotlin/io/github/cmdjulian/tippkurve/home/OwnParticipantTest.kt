@@ -12,8 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class OwnParticipantTest {
-    private fun row(name: String, vararg home: Int) =
-        RankingRow(name, 1, 0, name, 0, 0, 0, home.map { RankedTip(Score(it, 0), 0) })
+    private fun row(name: String, vararg home: Int) = RankingRow(name, 1, 0, name, 0, 0, 0, home.map { RankedTip(Score(it, 0), 0) })
 
     private fun overview(vararg rows: RankingRow) = MatchdayOverview(
         matchday = 1,
