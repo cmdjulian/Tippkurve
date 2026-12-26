@@ -232,6 +232,14 @@ internal class HomeViewModel(private val repository: KicktippRepository, private
         load(community, season = null, matchday = null)
     }
 
+    /** Opens a group that the user has just become a member of. */
+    fun openJoined(community: Community) {
+        cancelJobs()
+        mutableState.update { HomeState(communities = it.communities, summaries = it.summaries) }
+        settings.putString(COMMUNITY_KEY, community.slug)
+        loadCommunities(community)
+    }
+
     fun selectSeason(season: Season?) {
         val community = state.value.community ?: return
         cancelJobs()
@@ -368,14 +376,17 @@ internal class HomeViewModel(private val repository: KicktippRepository, private
         loadSeason(community, season)
     }
 
-    private fun loadCommunities() {
+    private fun loadCommunities(joined: Community? = null) {
+        // Somebody with a single group only sees the choice after asking for it, and then stays there.
+        val opensSingle = state.value.communities.isEmpty()
         mutableState.update { it.copy(loading = true, error = null) }
         matchdayJob = viewModelScope.launch {
             guarded {
-                val communities = repository.communities()
+                val listed = repository.communities()
+                val communities = if (joined == null || listed.any { it.slug == joined.slug }) listed else listed + joined
                 val saved = settings.getStringOrNull(COMMUNITY_KEY)
                 mutableState.update { it.copy(loading = false, communities = communities) }
-                val community = communities.find { it.slug == saved } ?: communities.singleOrNull()
+                val community = communities.find { it.slug == saved } ?: communities.singleOrNull()?.takeIf { opensSingle }
                 if (community != null) selectCommunity(community) else loadSummaries(communities)
             }
         }

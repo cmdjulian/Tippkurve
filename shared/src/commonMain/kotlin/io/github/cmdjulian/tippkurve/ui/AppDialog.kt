@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,8 @@ internal fun AppDialog(
     maxWidth: Dp,
     onDismiss: () -> Unit,
     closesWith: (KeyEvent) -> Boolean = { false },
+    /** Comes first and returns true for the keys it used. */
+    onKey: (KeyEvent) -> Boolean = { false },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -46,7 +49,7 @@ internal fun AppDialog(
             Column(
                 Modifier
                     .keyNavigation(scroll) { event ->
-                        (event.key == Key.Escape || closesWith(event)).also { if (it) onDismiss() }
+                        onKey(event) || (event.key == Key.Escape || closesWith(event)).also { if (it) onDismiss() }
                     }
                     .verticalScroll(scrollState)
                     .padding(24.dp),
@@ -56,7 +59,7 @@ internal fun AppDialog(
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     ActionIcon(AppIcon.Close, "Schließen", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onDismiss)
                 }
-                content()
+                CompositionLocalProvider(LocalKeyboardScroll provides scroll) { content() }
             }
         }
     }

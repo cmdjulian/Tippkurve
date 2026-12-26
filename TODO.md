@@ -6,7 +6,7 @@
 - [ ] Maybe more notifications, each with its own switch: results of a matchday, a new place in the ranking
 
 ## Feature parity with Kicktipp
-- [ ] Create, find and join groups
+- [ ] Create and join a real group once: how Kicktipp answers is only known from the forms, not from saved pages
 - [ ] Admin area ("Spielleiter")
 - [ ] Chats: read and write. So far there are only notifications of new messages, and a click just opens the app
 - [ ] Fixtures, league table and rules as pages

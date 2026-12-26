@@ -157,6 +157,32 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun staysInTheChoiceWithASingleGroup() = test {
+        val viewModel = start()
+        viewModel.selectCommunity(null)
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.community)
+        assertEquals(listOf(work), viewModel.state.value.communities)
+    }
+
+    @Test
+    fun opensAGroupTheUserHasJustJoined() = test {
+        val viewModel = start()
+        kicktipp.groups = listOf(work, friends)
+        viewModel.openJoined(friends)
+        advanceUntilIdle()
+        assertEquals(friends, viewModel.state.value.community)
+        // Also one that the list does not show under its name.
+        val cafe = Community("cafe", "Café")
+        viewModel.openJoined(cafe)
+        advanceUntilIdle()
+        assertEquals(cafe, viewModel.state.value.community)
+        assertEquals(listOf(work, friends, cafe), viewModel.state.value.communities)
+    }
+
+    @Test
     fun letsTheUserChooseBetweenGroupsAndRemembersIt() = test {
         kicktipp.groups = listOf(work, friends)
         val viewModel = start()

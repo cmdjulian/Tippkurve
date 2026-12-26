@@ -69,6 +69,8 @@ class PageFormTest {
         assertEquals("/a/b?d=1", PageFormParser.resolve("?d=1", "/a/b?x=1"))
         assertEquals("/a/b?x=1", PageFormParser.resolve("", "/a/b?x=1"))
         assertEquals("/c", PageFormParser.resolve("/c", "/a/b"))
+        assertEquals("/c", PageFormParser.resolve("https://www.kicktipp.de/c", "/a/b"))
+        assertEquals("https://example.org/c", PageFormParser.resolve("https://example.org/c", "/a/b"))
         assertNull(PageFormParser.form(html, "other", "/a"))
     }
 
