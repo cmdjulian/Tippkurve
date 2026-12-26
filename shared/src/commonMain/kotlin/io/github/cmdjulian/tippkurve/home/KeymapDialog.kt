@@ -46,6 +46,10 @@ private fun keymap(prefix: String): List<List<KeyGroup>> = listOf(
             "Direkt auswählen" to listOf("${prefix}G"),
         ),
         KeyGroup(
+            "Liga",
+            "Spielplan, Tabelle, Regeln" to listOf("1", "2", "3"),
+        ),
+        KeyGroup(
             "Punktekurve",
             "Ansicht wechseln" to listOf("${prefix}1", "${prefix}2", "${prefix}3"),
             "Zoomen" to listOf("+", "−"),

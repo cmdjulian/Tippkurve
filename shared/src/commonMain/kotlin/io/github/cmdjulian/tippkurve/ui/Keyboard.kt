@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -68,6 +69,9 @@ internal class KeyboardScroll {
 
     /** True during a click into a text field, which then keeps the focus. */
     var isTextFieldClick = false
+
+    /** The keys of the page on screen, for what the screen around it does not use itself. True for the keys it used. */
+    var onPageKey: (KeyEvent) -> Boolean = { false }
 }
 
 internal val LocalKeyboardScroll = staticCompositionLocalOf<KeyboardScroll?> { null }
@@ -79,6 +83,18 @@ internal fun rememberKeyboardListState(): LazyListState = rememberLazyListState(
 /** The same for content that is not a list. */
 @Composable
 internal fun rememberKeyboardScrollState(): ScrollState = rememberScrollState().also { ScrollWithKeyboard(it) }
+
+/** Handles keys as long as the calling page is on screen, wherever the focus is. */
+@Composable
+internal fun PageKeys(onKey: (KeyEvent) -> Boolean) {
+    val scroll = LocalKeyboardScroll.current ?: return
+    val current by rememberUpdatedState(onKey)
+    DisposableEffect(scroll) {
+        val handler: (KeyEvent) -> Boolean = { current(it) }
+        scroll.onPageKey = handler
+        onDispose { if (scroll.onPageKey === handler) scroll.onPageKey = { false } }
+    }
+}
 
 @Composable
 private fun ScrollWithKeyboard(content: ScrollableState) {
@@ -150,10 +166,10 @@ internal fun Modifier.keyNavigation(scroll: KeyboardScroll, enabled: Boolean = t
     return onPreviewKeyEvent {
         changes++
         // Text fields would use some of the shortcuts themselves.
-        enabled && it.type == KeyEventType.KeyDown && it.isShortcut && onKey(it)
+        enabled && it.type == KeyEventType.KeyDown && it.isShortcut && (onKey(it) || scroll.onPageKey(it))
     }.onKeyEvent { event ->
         enabled && event.type == KeyEventType.KeyDown &&
-            (onKey(event) || (!event.isShortcut && !event.isAltPressed && navigate(event)))
+            (onKey(event) || scroll.onPageKey(event) || (!event.isShortcut && !event.isAltPressed && navigate(event)))
     }
         .pointerInput(enabled) {
             // A click would leave the frame for the keyboard focus behind.

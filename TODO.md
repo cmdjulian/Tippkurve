@@ -9,7 +9,6 @@
 - [ ] Create, find and join groups
 - [ ] Admin area ("Spielleiter")
 - [ ] Chats: read and write. So far there are only notifications of new messages, and a click just opens the app
-- [ ] Fixtures, league table and rules as pages
 - [ ] "Wunschergebnis"
 
 ## Releases
