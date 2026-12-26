@@ -24,12 +24,20 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "io.github.cmdjulian.tippkurve"
+            packageName = "Tippkurve"
             packageVersion = "1.0.0"
 
-            macOS { iconFile = file("icons/icon.icns") }
+            modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported")
+
+            macOS {
+                bundleID = "io.github.cmdjulian.tippkurve"
+                iconFile = file("icons/icon.icns")
+            }
             windows { iconFile = file("icons/icon.ico") }
-            linux { iconFile = file("icons/icon.png") }
+            linux {
+                packageName = "tippkurve"
+                iconFile = file("icons/icon.png")
+            }
         }
     }
 }

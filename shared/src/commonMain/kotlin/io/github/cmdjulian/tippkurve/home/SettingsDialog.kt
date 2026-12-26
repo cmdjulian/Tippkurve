@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,16 +39,28 @@ import io.github.cmdjulian.tippkurve.ui.isShortcut
 @Composable
 internal fun SettingsDialog(
     state: HomeState,
+    /** Null if the app cannot show any. */
+    remindersOn: Boolean?,
+    onSwitchReminders: (Boolean) -> Unit,
     onChangeName: () -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AppDialog("Einstellungen", maxWidth = 460.dp, onDismiss, closesWith = { it.isShortcut && it.key == Key.Comma }) {
         Setting("Design") { ThemeChoices() }
+        if (remindersOn != null) {
+            Setting("Erinnerung an fehlende Tipps") { Switch(remindersOn, onSwitchReminders, colors = brandSwitchColors()) }
+        }
         Setting("Dein Name") { LinkButton(state.standing?.name ?: state.participant?.name ?: "Auswählen", AppIcon.Person, "Anderen Namen wählen", onChangeName) }
         Setting("Kicktipp-Konto") { LinkButton("Abmelden", AppIcon.Logout, "Abmelden", onLogout) }
     }
 }
+
+@Composable
+private fun brandSwitchColors() = SwitchDefaults.colors(
+    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+    checkedThumbColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
 
 @Composable
 private fun LinkButton(text: String, icon: AppIcon, action: String, onClick: () -> Unit) {

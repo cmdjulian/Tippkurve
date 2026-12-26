@@ -1,4 +1,4 @@
-TEAM_ID=
+TEAM_ID=BUL4T8WN42
 
 PRODUCT_NAME=Tippkurve
 PRODUCT_BUNDLE_IDENTIFIER=io.github.cmdjulian.tippkurve.Tippkurve$(TEAM_ID)

@@ -29,9 +29,6 @@ internal class KicktippHttp(
     private val client: HttpClient = createHttpClient(),
     private val sessionHeader: suspend () -> String = SessionCookies::header,
 ) {
-    // One request at a time: Kicktipp may renew the session cookie with any response, and it keeps the load low.
-    private val mutex = Mutex()
-
     suspend fun page(path: String): String = mutex.withLock { load(path) }
 
     /**
@@ -82,6 +79,9 @@ internal class KicktippHttp(
     }
 
     private companion object {
+        // One request at a time: Kicktipp may renew the session cookie with any response, and it keeps the load low.
+        // Shared with reminders, which must not run into an archived season that is open just then.
+        val mutex = Mutex()
         const val MAX_REDIRECTS = 4
     }
 }

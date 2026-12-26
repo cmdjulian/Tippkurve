@@ -23,8 +23,10 @@ import io.github.cmdjulian.tippkurve.kicktipp.RankingRow
 import io.github.cmdjulian.tippkurve.kicktipp.Score
 import io.github.cmdjulian.tippkurve.kicktipp.Season
 import io.github.cmdjulian.tippkurve.kicktipp.SeasonOverview
+import io.github.cmdjulian.tippkurve.kicktipp.upcomingTips
 import io.github.cmdjulian.tippkurve.race.OpenLigaDb
 import io.github.cmdjulian.tippkurve.race.RaceLoader
+import io.github.cmdjulian.tippkurve.reminder.Reminders
 import io.github.cmdjulian.tippkurve.save.AutoSaver
 import io.github.cmdjulian.tippkurve.save.OpenSaves
 import io.github.cmdjulian.tippkurve.save.SaveStatus
@@ -34,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -167,6 +170,7 @@ internal class HomeViewModel(
     val formLoader = FormLoader(openLigaDb, duelLoader)
     val duelTips = DuelTips(repository, settings)
     private val bonusDates = BonusDates(settings)
+    val reminders = Reminders(settings, repository)
 
     private data class TipGroup(val community: Community, val matchday: Int)
 
@@ -183,6 +187,12 @@ internal class HomeViewModel(
     init {
         OpenSaves.finishAll = finishSaves
         loadCommunities()
+        viewModelScope.launch {
+            state.distinctUntilChanged { old, new -> old.upcoming == new.upcoming && old.bonus == new.bonus }.collect {
+                // In archived seasons nothing is upcoming.
+                reminders.update(it.community ?: return@collect, it.upcoming ?: return@collect, it.bonus ?: return@collect)
+            }
+        }
     }
 
     override fun onCleared() {
@@ -449,14 +459,7 @@ internal class HomeViewModel(
     }
 
     private fun loadUpcoming(community: Community) = loadInBackground({ it.copy(upcomingFailed = true) }) {
-        val current = repository.ownTips(community.slug)
-        val upcoming = mutableListOf(current)
-        for (matchday in current.matchday + 1..current.matchday + UPCOMING_MATCHDAYS) {
-            val next = repository.ownTips(community.slug, matchday)
-            // Past the end of the season Kicktipp answers with a matchday that is already known.
-            if (next.tips.isEmpty() || upcoming.any { it.tips == next.tips }) break
-            upcoming += next
-        }
+        val upcoming = repository.upcomingTips(community.slug)
         mutableState.update { it.copy(upcoming = upcoming) }
     }
 
@@ -532,7 +535,6 @@ internal class HomeViewModel(
         const val CONFIRMATION_MILLIS = 3000L
         const val MIN_REFRESH_MILLIS = 700L
         const val COMMUNITY_KEY = "community"
-        const val UPCOMING_MATCHDAYS = 2
         const val NEIGHBOURS = 2
     }
 }

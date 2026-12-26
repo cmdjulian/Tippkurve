@@ -61,7 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.cmdjulian.tippkurve.extraColors
 import io.github.cmdjulian.tippkurve.home.HomeState
 import io.github.cmdjulian.tippkurve.home.Panel
@@ -78,6 +77,7 @@ import io.github.cmdjulian.tippkurve.ui.PositionMark
 import io.github.cmdjulian.tippkurve.ui.chartPointer
 import io.github.cmdjulian.tippkurve.ui.digitIndex
 import io.github.cmdjulian.tippkurve.ui.footballerBackground
+import io.github.cmdjulian.tippkurve.ui.fullScreenDialog
 import io.github.cmdjulian.tippkurve.ui.isShortcut
 import io.github.cmdjulian.tippkurve.ui.keyNavigation
 import io.github.cmdjulian.tippkurve.ui.rememberKeyboardListState
@@ -135,7 +135,7 @@ internal fun RaceScreen(state: HomeState, overview: MatchdayOverview, loader: Ra
     }
     val loaded = if (mode == RaceMode.Season) seasonDays != null else day != null
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = fullScreenDialog()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val scroll = remember { KeyboardScroll() }
             val keys = Modifier.keyNavigation(scroll) { event ->

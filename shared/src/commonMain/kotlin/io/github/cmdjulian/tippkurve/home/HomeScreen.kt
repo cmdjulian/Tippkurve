@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.russhwolf.settings.Settings
 import io.github.cmdjulian.tippkurve.analytics.AnalyticsTab
 import io.github.cmdjulian.tippkurve.kicktipp.WebKicktippRepository
+import io.github.cmdjulian.tippkurve.reminder.rememberReminderPermission
 import io.github.cmdjulian.tippkurve.save.OpenSaves
 import io.github.cmdjulian.tippkurve.ui.ActionIcon
 import io.github.cmdjulian.tippkurve.ui.AppIcon
@@ -136,11 +137,25 @@ internal fun HomeScreen(
     val logout: () -> Unit = {
         scope.launch {
             OpenSaves.finish() // Afterwards there is no session to save with.
+            viewModel.reminders.clear()
             onLogout()
         }
     }
     // On a phone the app may be stopped at any time while it is in the background.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.saveNow() }
+
+    val reminders = viewModel.reminders
+    var remindersOn by remember { mutableStateOf(reminders.isEnabled == true) }
+    fun switchReminders(on: Boolean) {
+        reminders.enable(on)
+        remindersOn = on
+    }
+    val askForReminders = rememberReminderPermission(::switchReminders)
+    LaunchedEffect(state.community != null) {
+        // Not before the user has seen what the app is about.
+        if (state.community != null && reminders.isAvailable && reminders.isEnabled == null) askForReminders()
+    }
+    LaunchedEffect(remindersOn) { if (remindersOn) reminders.run() }
 
     val scroll = remember { KeyboardScroll() }
     val menuFocus = remember { FocusRequester() }
@@ -155,6 +170,8 @@ internal fun HomeScreen(
     if (settingsOpen) {
         SettingsDialog(
             state = state,
+            remindersOn = remindersOn.takeIf { reminders.isAvailable },
+            onSwitchReminders = { if (it) askForReminders() else switchReminders(false) },
             onChangeName = {
                 settingsOpen = false
                 choosingName = true

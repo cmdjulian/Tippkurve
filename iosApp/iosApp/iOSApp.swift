@@ -1,4 +1,5 @@
 import SwiftUI
+import Shared
 
 @main
 struct iOSApp: App {
@@ -6,5 +7,13 @@ struct iOSApp: App {
         WindowGroup {
             ContentView()
         }
+        .backgroundTask(.appRefresh("io.github.cmdjulian.tippkurve.reminders")) {
+            try? await checkRemindersInBackground()
+        }
     }
+}
+
+@MainActor
+private func checkRemindersInBackground() async throws {
+    try await ReminderDelivery_iosKt.checkReminders()
 }

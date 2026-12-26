@@ -25,6 +25,21 @@ interface KicktippRepository {
     suspend fun archivedSeasons(community: String, latestId: String): List<Season>
 }
 
+private const val UPCOMING_MATCHDAYS = 2
+
+/** The next matchdays, starting with the current one. */
+internal suspend fun KicktippRepository.upcomingTips(community: String): List<OwnTips> {
+    val current = ownTips(community)
+    val upcoming = mutableListOf(current)
+    for (matchday in current.matchday + 1..current.matchday + UPCOMING_MATCHDAYS) {
+        val next = ownTips(community, matchday)
+        // Past the end of the season Kicktipp answers with a matchday that is already known.
+        if (next.tips.isEmpty() || upcoming.any { it.tips == next.tips }) break
+        upcoming += next
+    }
+    return upcoming
+}
+
 internal class WebKicktippRepository(private val http: KicktippHttp = KicktippHttp()) : KicktippRepository {
     override suspend fun communities(): List<Community> =
         parse(http.page("/info/profil/meinetipprunden"), KicktippParser::communities)
