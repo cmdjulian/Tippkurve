@@ -9,6 +9,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.parseQueryString
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,5 +109,15 @@ class PageFormTest {
         assertEquals(listOf("7"), sent)
         assertEquals("/search?name=a+b", http.send(form.copy(action = "/search?old=1", isPost = false), listOf("name" to "a b")).path)
         assertFailsWith<KicktippException.UnexpectedPage> { http.send(form.copy(action = "//example.org"), emptyList()) }
+    }
+
+    /** Otherwise a test that ends in the middle of a request would block all others. */
+    @Test
+    fun onlyWaitsForRequestsOfTheSameSession(): Unit = runTest {
+        val hanging = KicktippHttp(HttpClient(MockEngine { awaitCancellation() })) { "" }
+        val other = KicktippHttp(HttpClient(MockEngine { respond("ok") })) { "" }
+        val request = launch(start = CoroutineStart.UNDISPATCHED) { hanging.page("/a") }
+        assertEquals("ok", other.page("/b"))
+        request.cancelAndJoin()
     }
 }

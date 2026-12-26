@@ -26,7 +26,14 @@ internal expect object SessionCookies {
     suspend fun store(setCookieHeaders: List<String>)
 }
 
-internal class KicktippHttp(private val client: HttpClient = createHttpClient(), private val sessionHeader: suspend () -> String = SessionCookies::header) {
+/** One request at a time: Kicktipp may renew the session cookie with any response, and it keeps the load low. */
+internal class KicktippHttp private constructor(private val client: HttpClient, private val sessionHeader: suspend () -> String, private val mutex: Mutex) {
+    /** For the session of the user. All of these wait for each other, see [sessionMutex]. */
+    constructor() : this(createHttpClient(), SessionCookies::header, sessionMutex)
+
+    /** For another session, which has nothing to do with the one of the user. */
+    constructor(client: HttpClient, sessionHeader: suspend () -> String) : this(client, sessionHeader, Mutex())
+
     suspend fun page(path: String): String = open(path).html
 
     /** The same, and also tells where Kicktipp led to. [archiveOf] is the group if the page belongs to an archived season. */
@@ -90,9 +97,8 @@ internal class KicktippHttp(private val client: HttpClient = createHttpClient(),
     }
 
     private companion object {
-        // One request at a time: Kicktipp may renew the session cookie with any response, and it keeps the load low.
         // Shared with reminders, which must not run into an archived season that is open just then.
-        val mutex = Mutex()
+        val sessionMutex = Mutex()
         const val MAX_REDIRECTS = 4
     }
 }

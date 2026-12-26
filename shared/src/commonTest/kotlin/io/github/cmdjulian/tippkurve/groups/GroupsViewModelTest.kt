@@ -1,9 +1,12 @@
 package io.github.cmdjulian.tippkurve.groups
 
+import androidx.lifecycle.viewModelScope
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -31,7 +34,11 @@ class GroupsViewModelTest {
     fun replaceMainThread() = Dispatchers.setMain(dispatcher)
 
     @AfterTest
-    fun restoreMainThread() = Dispatchers.resetMain()
+    fun restoreMainThread(): Unit = runTest(dispatcher) {
+        // Nothing may still run while another test changes the main dispatcher.
+        viewModel.viewModelScope.coroutineContext.job.cancelAndJoin()
+        Dispatchers.resetMain()
+    }
 
     private fun test(block: suspend TestScope.() -> Unit): Unit = runTest(dispatcher) { block() }
 
