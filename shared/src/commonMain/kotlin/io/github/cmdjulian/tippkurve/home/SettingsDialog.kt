@@ -59,6 +59,13 @@ internal fun SettingsDialog(
         }
         if (autostart != null) {
             Setting("Beim Anmelden starten", "Läuft auch ohne Fenster weiter") { Switch(autostart.isOn, autostart::switch, colors = brandSwitchColors()) }
+            if (autostart.failed) {
+                Text(
+                    "Das System hat die Änderung abgelehnt. Prüfe die Anmeldeobjekte in den Systemeinstellungen.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
         Setting("Dein Name") { LinkButton(state.standing?.name ?: state.participant?.name ?: "Auswählen", AppIcon.Person, "Anderen Namen wählen", onChangeName) }
         Setting("Kicktipp-Konto") { LinkButton("Abmelden", AppIcon.Logout, "Abmelden", onLogout) }

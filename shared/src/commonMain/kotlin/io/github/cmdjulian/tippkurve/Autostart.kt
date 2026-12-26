@@ -4,6 +4,9 @@ package io.github.cmdjulian.tippkurve
 internal interface Autostart {
     val isOn: Boolean
 
+    /** True if the system has refused the last switch. */
+    val failed: Boolean
+
     fun switch(on: Boolean)
 }
 

@@ -32,7 +32,8 @@ compose.desktop {
             modules("java.instrument", "java.management", "java.prefs", "jdk.unsupported")
 
             macOS {
-                bundleID = "io.github.cmdjulian.tippkurve"
+                // Must stay the same: macOS ties the autostart to this id and the place of the first app that used it.
+                bundleID = "io.github.cmdjulian.tippkurve.desktop"
                 iconFile = file("icons/icon.icns")
             }
             windows { iconFile = file("icons/icon.ico") }

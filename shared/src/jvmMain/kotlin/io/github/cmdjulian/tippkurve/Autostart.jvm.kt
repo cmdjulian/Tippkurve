@@ -22,6 +22,10 @@ object BackgroundApp {
     var isOn: Boolean by mutableStateOf(isInstalled && AutoLaunch.isEnabled())
         private set
 
+    /** True if the system has refused the last [switch]. */
+    var failed: Boolean by mutableStateOf(false)
+        private set
+
     /** Called when the user clicks a notification. */
     @Volatile
     var onOpen: () -> Unit = {}
@@ -31,6 +35,7 @@ object BackgroundApp {
         // The user has forbidden it in the system settings, and can only allow it there.
         if (on && result == AutoLaunchResult.BLOCKED_BY_USER) AutoLaunch.openSystemSettings()
         isOn = AutoLaunch.isEnabled()
+        failed = isOn != on
     }
 
     /** Reminders and chat messages, for as long as the app runs. */
@@ -46,6 +51,8 @@ internal actual fun autostart(): Autostart? = DesktopAutostart.takeIf { Backgrou
 
 private object DesktopAutostart : Autostart {
     override val isOn: Boolean get() = BackgroundApp.isOn
+
+    override val failed: Boolean get() = BackgroundApp.failed
 
     override fun switch(on: Boolean) = BackgroundApp.switch(on)
 }
