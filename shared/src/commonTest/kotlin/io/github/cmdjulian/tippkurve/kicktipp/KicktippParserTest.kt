@@ -1,5 +1,6 @@
 package io.github.cmdjulian.tippkurve.kicktipp
 
+import io.github.cmdjulian.tippkurve.groups.GroupsParser
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -69,6 +70,11 @@ class KicktippParserTest {
         val list = """<div id="kicktipp-content"><div class="pagecontent"><div class="menu"><div class="level0"><a href="/cafe-runde-2/">Café Runde</a></div>
             <div class="level0"><a href="/info/">Info</a></div></div><a href="/hilfe/">Etwas anderes</a></div></div>"""
         assertEquals(listOf(Community("cafe-runde-2", "Café Runde")), KicktippParser.communities(list))
+        // Deleted groups follow in a list of their own.
+        val former = """<h2>Ehemalige Tipprunden</h2><div class="menu"><div class="level0"><a href="/alte-runde/">Alte Runde</a></div></div>"""
+        val both = """<div id="kicktipp-content"><div class="pagecontent"><div class="menu"><a href="/neue-runde/">Neue Runde</a></div>$former</div></div>"""
+        assertEquals(listOf("neue-runde"), KicktippParser.communities(both).map(Community::slug))
+        assertEquals(listOf("neue-runde"), GroupsParser.myGroups(both)?.map(Community::slug))
     }
 
     @Test

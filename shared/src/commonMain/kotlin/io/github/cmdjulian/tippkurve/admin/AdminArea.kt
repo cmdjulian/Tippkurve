@@ -283,7 +283,7 @@ internal class AdminArea(
                 AdminQuestion(
                     "${button?.text ?: "Absenden"}?",
                     "Das lässt sich nicht rückgängig machen.",
-                    (subjects(null) + form.chosen(changes) + losses).distinct(),
+                    (subjects(null) + form.chosen(changes).filterNot { choice -> losses.any { choice in it } } + losses).distinct(),
                     "Fortfahren",
                     onConfirm = send,
                 ),
@@ -400,8 +400,12 @@ internal class AdminArea(
             // For example after the group was deleted. The overview then tells what is left.
             mutableState.update { it.copy(visits = it.visits.take(1).map { first -> first.copy(page = null) }, isSending = false) }
             refresh()
-            val hint = if (e.isOtherGroup) "Die Runde hat jetzt eine neue Adresse. Wähle sie neu aus." else "Kicktipp hat danach den Bereich verlassen."
-            mutableState.update { it.copy(message = AdminMessage("Abgeschickt. $hint", NoticeKind.Info)) }
+            val message = when {
+                e.isDeleted -> "Die Runde ist gelöscht. Auf kicktipp.de kannst du sie noch zwei Wochen lang wiederherstellen."
+                e.isOtherGroup -> "Abgeschickt. Die Runde hat jetzt eine neue Adresse. Wähle sie neu aus."
+                else -> "Abgeschickt. Kicktipp hat danach den Bereich verlassen."
+            }
+            mutableState.update { it.copy(message = AdminMessage(message, NoticeKind.Info)) }
             return
         }
         val isSamePage = answer.path.substringBefore('?') == visit.page?.path?.substringBefore('?')

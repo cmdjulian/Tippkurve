@@ -19,7 +19,10 @@ internal object KicktippParser {
     private val communityPath = Regex("""^/([^/?#]+)/?$""")
     private val reservedPaths = setOf("info", "service")
 
-    fun communities(html: String): List<Community> = Ksoup.parse(html)
+    /** Without deleted groups and those the user has left, which the profile still lists below a heading of their own. */
+    fun withoutFormerGroups(html: String): Document = Ksoup.parse(html).apply { select("h2:contains(Ehemalige) ~ *").remove() }
+
+    fun communities(html: String): List<Community> = withoutFormerGroups(html)
         .select("#kicktipp-content a[href]")
         .mapNotNull { link ->
             val slug = communityPath.find(link.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
@@ -273,7 +276,7 @@ internal object KicktippParser {
         var date = ""
         return Ksoup.parse(html).select(".daterow, [data-nachrichtid]").mapNotNull { row ->
             if (row.hasClass("daterow")) {
-                date = datePattern.find(row.text())?.let { "${it.groupValues[1]}${it.groupValues[2]}" }.orEmpty()
+                date = datePattern.find(chatDay(row.text()))?.let { "${it.groupValues[1]}${it.groupValues[2]}" }.orEmpty()
                 return@mapNotNull null
             }
             ChatMessage(

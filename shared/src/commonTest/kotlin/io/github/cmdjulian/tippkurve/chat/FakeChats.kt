@@ -8,6 +8,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.http.headersOf
 import io.ktor.http.parseQueryString
 
@@ -34,7 +35,6 @@ internal class FakeChats {
     var isOffline = false
     var isLoggedOut = false
     var ignoresMute = false
-    var asksBeforeMute = false
 
     /** The chat that already exists with the member. */
     var existingChat: String? = null
@@ -64,9 +64,15 @@ internal class FakeChats {
                 respond(
                     when (request.url.encodedPath) {
                         "/runde/chatliste" -> list ?: list()
+
                         "/runde/chat" -> if (broken != null && query["chatId"] == broken) "Fehler" else chat(query["chatId"] ?: existingChat)
+
                         "/runde/chatanlegen" -> MEMBERS
-                        else -> mute(query["chatInboxId"].orEmpty(), isAnswer = request.method == HttpMethod.Post)
+
+                        else -> mute(
+                            query["chatInboxId"].orEmpty(),
+                            request.takeIf { it.method == HttpMethod.Post }?.let { parseQueryString(it.body.toByteArray().decodeToString(), decode = true) },
+                        )
                     },
                 )
             },
@@ -77,12 +83,13 @@ internal class FakeChats {
         chats.getValue(chat).messages += message
     }
 
-    private fun mute(id: String, isAnswer: Boolean): String {
-        if (asksBeforeMute && !isAnswer) {
-            return """<div class="pagecontent"><form action="/runde/chatstummschalten?chatInboxId=$id" method="post"><button>Ja</button></form></div>"""
-        }
-        if (!ignoresMute) if (id in muted) muted -= id else muted += id
-        return ""
+    /** Taken from Kicktipp. */
+    private fun mute(id: String, answer: Parameters?): String {
+        val field = "benachrichtigungenStummschalten"
+        if (answer != null && !ignoresMute) if (answer[field] == "true") muted += id else muted -= id
+        return """<div class="pagecontent"><form id="chatInboxStummschaltenForm" action="/runde/chatstummschalten?chatInboxId=$id" method="post">
+            <input name="$field" type="checkbox" value="true"${if (id in muted) " checked=\"checked\"" else ""}/><input type="hidden" name="_$field" value="on"/>
+            <input name="menuStummschalten" type="checkbox" value="true"/><button name="submitbutton" type="submit">Speichern</button></form></div>"""
     }
 
     private fun list() = """<div id="chats">""" + chats.entries.joinToString("") { (id, chat) ->
@@ -104,13 +111,7 @@ internal class FakeChats {
         }
         val form = """<form id="neueNachrichtForm" action="/runde/chat" method="post">$receiver
             <textarea name="text" maxlength="50"></textarea><button></button></form>"""
-        val link = if (id in
-            muted
-        ) {
-            "chatstummschaltungaufheben?chatInboxId=$id\">Stummschaltung aufheben"
-        } else {
-            "chatstummschalten?chatInboxId=$id\">Stummschalten"
-        }
+        val link = "chatstummschalten?chatInboxId=$id\">" + if (id in muted) "Stumm aus" else "Stummschalten"
         val rows = chat.messages.reversed().joinToString("") {
             """<div class="daterow"><div class="tagbox">${it.day}</div></div>
                <div data-nachrichtid="${it.id}" class="nachrichtrow ${if (it.isOwn) "right" else "left"}">

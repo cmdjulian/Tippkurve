@@ -5,6 +5,7 @@ import com.fleeksoft.ksoup.nodes.Document
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippPage
 import io.github.cmdjulian.tippkurve.kicktipp.PageForm
 import io.github.cmdjulian.tippkurve.kicktipp.PageFormParser
+import io.github.cmdjulian.tippkurve.kicktipp.chatDay
 
 /** Leads to a chat. One that nobody has started yet is only known by the member on the other side. */
 internal data class ChatRef(val title: String, val chatId: String? = null, val memberId: String? = null) {
@@ -18,13 +19,9 @@ internal data class ChatRef(val title: String, val chatId: String? = null, val m
 /** Later lines have higher ids. [day] looks like "30.08.2026" and [time] like "14:21". */
 internal data class ChatLine(val id: Long, val sender: String, val text: String, val isOwn: Boolean, val day: String, val time: String)
 
-/** Switches the notifications of Kicktipp for a chat, with what Kicktipp calls it. */
+/** Leads to the form that switches the notifications of Kicktipp for a chat, with what Kicktipp calls it: "Stummschalten" or "Stumm aus". */
 internal data class MuteLink(val path: String, val text: String) {
-    val isMuted: Boolean get() = "/$MUTE_PAGE?" !in path || "aufheben" in text.lowercase()
-
-    companion object {
-        const val MUTE_PAGE = "chatstummschalten"
-    }
+    val isMuted: Boolean get() = "aus" in text.lowercase().split(' ')
 }
 
 internal data class ChatContent(
@@ -68,7 +65,7 @@ internal object ChatParser {
         var day = ""
         val lines = chat.select(".daterow, [data-nachrichtid]").mapNotNull { row ->
             if (row.hasClass("daterow")) {
-                day = row.text().trim()
+                day = chatDay(row.text())
                 return@mapNotNull null
             }
             ChatLine(
@@ -97,7 +94,7 @@ internal object ChatParser {
         .find { isMutePage(it.path) }
 
     /** Only looks at the page, because the name of a group may contain anything, and another link there empties the chat. */
-    fun isMutePage(path: String): Boolean = path.substringBefore('?').substringAfterLast('/').let { "stumm" in it || "lautschalten" in it }
+    fun isMutePage(path: String): Boolean = path.substringBefore('?').substringAfterLast('/') == "chatstummschalten"
 
     /** Chats that already exist are in the list, so this is only about members. */
     fun contacts(html: String): ChatContacts {

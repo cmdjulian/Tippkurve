@@ -73,13 +73,14 @@ internal class ChatRepository(private val community: String, private val http: K
         null
     }
 
-    /** Follows the link of Kicktipp and returns the chat, only if Kicktipp then shows the opposite. */
+    /** Only changes the notifications in the form behind [mute], and returns the chat if Kicktipp then shows the opposite. */
     suspend fun switchMute(chat: ChatRef, mute: MuteLink): ChatContent {
         if (!mute.path.startsWith("/$community/")) throw KicktippException.UnexpectedPage()
         val page = http.open(mute.path)
-        // In case Kicktipp wants to have it confirmed. Anything else on that page is none of our business.
-        val form = parse { PageFormParser.forms(page.html, page.path) }.singleOrNull()?.takeIf { ChatParser.isMutePage(it.action) && it.fields.isEmpty() }
-        form?.filledIn(emptyMap())?.let { http.send(form, it) }
+        val form = parse { PageFormParser.form(page.html, MUTE_FORM, page.path) }
+        val fields = form?.filledIn(mapOf(MUTE_FIELD to if (mute.isMuted) emptyList() else listOf("true")))
+        if (fields == null || !form.isPost || !ChatParser.isMutePage(form.action)) throw KicktippException.UnexpectedPage()
+        http.send(form, fields)
         val after = content(chat)
         if (after.mute == null || after.mute.isMuted == mute.isMuted) throw ChatException("Kicktipp hat das nicht bestätigt.")
         return after
@@ -89,6 +90,8 @@ internal class ChatRepository(private val community: String, private val http: K
 
     private companion object {
         const val TEXT_FIELD = "text"
+        const val MUTE_FORM = "chatInboxStummschaltenForm"
+        const val MUTE_FIELD = "benachrichtigungenStummschalten"
         const val LIST_ID = "id=\"chats\""
     }
 }

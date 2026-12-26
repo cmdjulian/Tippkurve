@@ -6,6 +6,7 @@ import com.fleeksoft.ksoup.nodes.Element
 import io.github.cmdjulian.tippkurve.kicktipp.Community
 import io.github.cmdjulian.tippkurve.kicktipp.FormField
 import io.github.cmdjulian.tippkurve.kicktipp.KicktippPage
+import io.github.cmdjulian.tippkurve.kicktipp.KicktippParser
 import io.github.cmdjulian.tippkurve.kicktipp.PageForm
 import io.github.cmdjulian.tippkurve.kicktipp.PageFormParser
 
@@ -20,7 +21,7 @@ internal object GroupsParser {
     private val reservedPaths = setOf("info", "service", "assets")
 
     /** The user's groups, whatever their names look like. Null if [html] is another page, which is not the same as no groups. */
-    fun myGroups(html: String): List<Community>? = Ksoup.parse(html).selectFirst(".pagecontent")?.select("a[href]")?.mapNotNull { link ->
+    fun myGroups(html: String): List<Community>? = KicktippParser.withoutFormerGroups(html).selectFirst(".pagecontent")?.select("a[href]")?.mapNotNull { link ->
         val slug = groupPath.find(link.attr("href"))?.groupValues?.get(1)?.takeIf(::isSlug) ?: return@mapNotNull null
         Community(slug, link.text().trim().ifEmpty { slug })
     }?.distinctBy(Community::slug)

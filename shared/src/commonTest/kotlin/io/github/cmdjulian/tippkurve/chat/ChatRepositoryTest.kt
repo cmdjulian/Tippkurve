@@ -84,7 +84,6 @@ class ChatRepositoryTest {
         val mute = assertNotNull(repository.content(forum).mute)
         val muted = assertNotNull(repository.switchMute(forum, mute).mute)
         assertTrue(muted.isMuted)
-        kicktipp.asksBeforeMute = true
         assertEquals(mute, repository.switchMute(forum, muted).mute)
         kicktipp.ignoresMute = true
         assertFailsWith<ChatException> { repository.switchMute(forum, mute) }

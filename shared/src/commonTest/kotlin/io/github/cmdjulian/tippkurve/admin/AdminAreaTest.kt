@@ -351,6 +351,7 @@ class AdminAreaTest {
     fun neverLeavesTheAdminArea(): Unit = runTest {
         val repository = AdminRepository("runde", site.http)
         assertFailsWith<LeftAdminArea> { repository.open("/runde/tippabgabe") }
+        assertEquals(listOf(true, false), listOf("/runde/loeschvormerkung", "/runde/").map { LeftAdminArea(it).isDeleted })
         assertEquals(emptyList(), site.requests)
         val form = repository.open(ADMIN).forms.single().form
         assertFailsWith<FormElsewhere> { repository.send(form.copy(action = "/profil"), emptyMap(), null) }

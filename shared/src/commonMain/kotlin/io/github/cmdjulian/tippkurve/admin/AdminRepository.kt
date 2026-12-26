@@ -11,6 +11,9 @@ import kotlinx.coroutines.withContext
 internal class LeftAdminArea(path: String) : Exception("Kicktipp hat den Bereich für Spielleiter verlassen.") {
     /** The group then has another address. */
     val isOtherGroup = "/spielleiter/" in path
+
+    /** Kicktipp keeps the data for two more weeks. */
+    val isDeleted = path.substringBefore('?').endsWith("/loeschvormerkung")
 }
 
 /** Kicktipp no longer offers what the user has chosen. */
